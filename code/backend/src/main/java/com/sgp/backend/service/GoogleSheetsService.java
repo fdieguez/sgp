@@ -94,6 +94,21 @@ public class GoogleSheetsService {
     }
 
     /**
+     * Escribe múltiples rangos/filas en una sola petición HTTP (values.batchUpdate),
+     * evitando superar la cuota de 60 escrituras por minuto de Google Sheets API.
+     */
+    public void batchWriteSheet(String spreadsheetId, List<ValueRange> data) throws IOException {
+        if (data == null || data.isEmpty()) return;
+        com.google.api.services.sheets.v4.model.BatchUpdateValuesRequest batchBody =
+                new com.google.api.services.sheets.v4.model.BatchUpdateValuesRequest()
+                        .setValueInputOption("USER_ENTERED")
+                        .setData(data);
+        sheetsService.spreadsheets().values()
+                .batchUpdate(spreadsheetId, batchBody)
+                .execute();
+    }
+
+    /**
      * Agrega valores de forma incremental en una planilla de Google Sheets.
      *
      * @param spreadsheetId El ID de la planilla (extraído de la URL).
