@@ -612,34 +612,74 @@ export default function ProjectDetailsPage() {
     };
 
     /**
-     * Construye los objetos planos normalizados para exportación en Excel y CSV.
+     * Construye los objetos planos normalizados para exportación en Excel y CSV (Opción A):
+     * recupera directamente los atributos estructurados desde el JSON de cada resolución
+     * (sin parsear por "|") y los despliega como columnas separadas.
      */
     const buildExportRows = (dataToExport) => {
-        return dataToExport.map(s => {
+        const baseKeys = new Set([
+            'N° Orden', 'Fecha Ingreso', 'Origen', 'Beneficiario', 'DNI', 'Teléfono',
+            'Localidad', 'Barrio', 'Dirección', 'Fecha Evento', 'Descripción',
+            'Estado', 'Responsable', 'Monto', 'Tipo(s) de Resolución', 'Estado Resolución'
+        ]);
+
+        // 1. Parsear detalles JSON una sola vez y recolectar todos los atributos reales del lote
+        const dynamicAttrNames = [];
+        const dynamicAttrSet = new Set();
+        const parsedByRow = dataToExport.map(s => {
+            const assignments = s.resolutorAssignments || [];
+            const attrValues = {};
+            assignments.forEach(a => {
+                if (!a.detalle) return;
+                let parsed = null;
+                try {
+                    parsed = typeof a.detalle === 'string' ? JSON.parse(a.detalle) : a.detalle;
+                } catch {
+                    parsed = null;
+                }
+                if (parsed && typeof parsed === 'object') {
+                    Object.entries(parsed).forEach(([k, v]) => {
+                        if (k.endsWith('_id') || k.endsWith('_filename') || k.endsWith('_size')) return;
+                        if (v === '' || v === null || v === undefined) return;
+                        let cleanVal = String(v).trim();
+                        if (!cleanVal) return;
+                        // Evitar rutas técnicas crudas de adjuntos
+                        if (cleanVal.startsWith('/api/solicitudes/adjuntos/')) {
+                            cleanVal = parsed[`${k}_filename`] || 'Adjunto';
+                        }
+                        if (!dynamicAttrSet.has(k)) {
+                            dynamicAttrSet.add(k);
+                            dynamicAttrNames.push(k);
+                        }
+                        attrValues[k] = attrValues[k] ? `${attrValues[k]} / ${cleanVal}` : cleanVal;
+                    });
+                }
+            });
+            return attrValues;
+        });
+
+        // 2. Armar filas con columnas base + columnas separadas por cada atributo de resolución
+        return dataToExport.map((s, idx) => {
             const localidad = s.location?.type === 'NEIGHBORHOOD'
                 ? (s.location?.parent?.name || '')
                 : (s.location?.name || '');
             const barrio = s.location?.type === 'NEIGHBORHOOD' ? (s.location?.name || '') : '';
             const statusNorm = s.status?.trim().toLowerCase();
             const estadoLegible = STATUS_MAP[statusNorm] || s.status || '';
-            const resolucionesTexto = (s.resolutorAssignments || []).map(a => {
-                let det = '';
-                try {
-                    const parsed = typeof a.detalle === 'string' ? JSON.parse(a.detalle) : a.detalle;
-                    if (parsed && typeof parsed === 'object') {
-                        det = Object.entries(parsed)
-                            .filter(([k, v]) => !k.endsWith('_id') && !k.endsWith('_filename') && v !== '' && v != null)
-                            .map(([k, v]) => `${k}: ${v}`)
-                            .join(' | ');
-                    }
-                } catch {
-                    det = a.detalle || '';
-                }
-                const est = a.approved ? 'Aprobada' : (a.rejected ? 'Rechazada' : 'Pendiente');
-                return `[${a.tipoResolucion || 'Resolución'} - ${est}]${det ? ' ' + det : ''}`;
-            }).join(' // ');
+            const assignments = s.resolutorAssignments || [];
 
-            return {
+            const tiposRes = assignments
+                .map(a => a.tipoResolucion)
+                .filter(Boolean)
+                .join(' / ');
+            const estadosRes = assignments
+                .map(a => {
+                    const est = a.approved ? 'Aprobada' : (a.rejected ? 'Rechazada' : 'Pendiente');
+                    return a.tipoResolucion ? `${a.tipoResolucion}: ${est}` : est;
+                })
+                .join(' / ');
+
+            const rowObj = {
                 'N° Orden': s.id,
                 'Fecha Ingreso': s.entryDate || '',
                 'Origen': s.origin || '',
@@ -653,9 +693,18 @@ export default function ProjectDetailsPage() {
                 'Descripción': s.description || '',
                 'Estado': estadoLegible,
                 'Responsable': s.responsable?.name || (s.zone ? `Pool: ${s.zone}` : 'Sin Asignar'),
-                'Monto': s.amount || 0,
-                'Resoluciones': resolucionesTexto
+                'Monto': s.amount ? Number(s.amount) : 0,
+                'Tipo(s) de Resolución': tiposRes,
+                'Estado Resolución': estadosRes
             };
+
+            const attrValues = parsedByRow[idx] || {};
+            dynamicAttrNames.forEach(attr => {
+                const colHeader = baseKeys.has(attr) ? `${attr} (Resolución)` : attr;
+                rowObj[colHeader] = attrValues[attr] || '';
+            });
+
+            return rowObj;
         });
     };
 
@@ -708,23 +757,15 @@ export default function ProjectDetailsPage() {
 
             const rowsObj = buildExportRows(dataToExport);
             const worksheet = XLSX.utils.json_to_sheet(rowsObj);
-            worksheet['!cols'] = [
-                { wch: 10 }, // N° Orden
-                { wch: 14 }, // Fecha Ingreso
-                { wch: 16 }, // Origen
-                { wch: 28 }, // Beneficiario
-                { wch: 13 }, // DNI
-                { wch: 16 }, // Teléfono
-                { wch: 20 }, // Localidad
-                { wch: 20 }, // Barrio
-                { wch: 26 }, // Dirección
-                { wch: 14 }, // Fecha Evento
-                { wch: 42 }, // Descripción
-                { wch: 16 }, // Estado
-                { wch: 22 }, // Responsable
-                { wch: 14 }, // Monto
-                { wch: 48 }  // Resoluciones
-            ];
+            // Ajustar ancho de cada columna según su encabezado y contenido (incluyendo columnas dinámicas de resolución)
+            const headers = Object.keys(rowsObj[0]);
+            worksheet['!cols'] = headers.map(h => {
+                const maxLen = Math.max(
+                    h.length,
+                    ...rowsObj.map(r => String(r[h] ?? '').length)
+                );
+                return { wch: Math.min(Math.max(maxLen + 3, 12), 45) };
+            });
 
             const workbook = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(workbook, worksheet, 'Solicitudes');
@@ -1314,16 +1355,23 @@ export default function ProjectDetailsPage() {
 
                 {/* Sección principal de la tabla */}
                 <div className="bg-gray-800/50 rounded-[2rem] border border-gray-700/50 overflow-hidden shadow-2xl backdrop-blur-xl relative">
-                    {/* Barra de acciones flotante: para Resolutores solo aplica al Resolutor de Subsidio en Dinero */}
-                    {selectedRows.length > 0 && user?.role !== 'AUDITOR' && (user?.role !== 'RESOLUTOR' || isResolutorSubsidioDinero) && (
+                    {/* Barra de acciones flotante: visible únicamente para roles con acciones masivas (Admin, Distribuidor o Resolutor de Subsidio en Dinero) */}
+                    {(() => {
+                        const isAdminUser = user?.role === 'ADMINISTRADOR' || user?.role === 'ADMIN';
+                        const isDistribuidorUser = (user?.role || '').toUpperCase().includes('DISTRIBUIDOR');
+                        const canBulkAssign = isAdminUser || isDistribuidorUser;
+                        const showBulkBar = selectedRows.length > 0 && (canBulkAssign || isResolutorSubsidioDinero);
+                        if (!showBulkBar) return null;
+                        return (
                         <div
                             data-testid="bulk-actions-bar"
                             className="absolute top-4 left-1/2 -translate-x-1/2 bg-indigo-600 border border-indigo-500 p-2 px-4 rounded-full shadow-2xl z-[50] flex items-center gap-4 animate-in slide-in-from-top-4 fade-in duration-300"
                         >
                             <span className="text-white font-bold text-xs">{selectedRows.length} seleccionadas</span>
                             <div className="h-4 w-px bg-indigo-400"></div>
-                            {user?.role !== 'RESOLUTOR' && (
+                            {canBulkAssign && (
                                 <select 
+                                    data-testid="bulk-assign-select"
                                     className="bg-indigo-700 border-none text-xs rounded-full px-3 py-1 text-white outline-none cursor-pointer hover:bg-indigo-800 transition-colors"
                                     onChange={(e) => {
                                         handleBulkAssign(e.target.value);
@@ -1336,7 +1384,7 @@ export default function ProjectDetailsPage() {
                                     {responsablesList.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
                                 </select>
                             )}
-                            {(user?.role === 'ADMINISTRADOR' || isResolutorSubsidioDinero) && (
+                            {(isAdminUser || isResolutorSubsidioDinero) && (
                                 <button
                                     data-testid="btn-bulk-consideracion-exportar"
                                     onClick={handleBulkConsideracion}
@@ -1346,7 +1394,7 @@ export default function ProjectDetailsPage() {
                                     Consideración
                                 </button>
                             )}
-                            {(user?.role === 'ADMINISTRADOR' || isResolutorSubsidioDinero) && (
+                            {(isAdminUser || isResolutorSubsidioDinero) && (
                                 <button
                                     data-testid="btn-bulk-solo-exportar"
                                     onClick={handleBulkExport}
@@ -1356,7 +1404,7 @@ export default function ProjectDetailsPage() {
                                     Exportar
                                 </button>
                             )}
-                            {(user?.role === 'ADMINISTRADOR' || isResolutorSubsidioDinero) && (
+                            {(isAdminUser || isResolutorSubsidioDinero) && (
                                 <button
                                     data-testid="btn-bulk-importar"
                                     onClick={handleBulkImport}
@@ -1366,7 +1414,7 @@ export default function ProjectDetailsPage() {
                                     Importar
                                 </button>
                             )}
-                            {user?.role === 'ADMINISTRADOR' && (
+                            {isAdminUser && (
                                 <button
                                     onClick={handleBulkDelete}
                                     title="Eliminar permanentemente las solicitudes seleccionadas"
@@ -1376,7 +1424,8 @@ export default function ProjectDetailsPage() {
                                 </button>
                             )}
                         </div>
-                    )}
+                        );
+                    })()}
                     <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse">
                             <thead>

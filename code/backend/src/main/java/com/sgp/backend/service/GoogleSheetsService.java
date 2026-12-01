@@ -120,5 +120,71 @@ public class GoogleSheetsService {
                 .clear(spreadsheetId, range, new com.google.api.services.sheets.v4.model.ClearValuesRequest())
                 .execute();
     }
+
+    /**
+     * Obtiene el identificador numérico interno (sheetId) de una pestaña por su nombre.
+     */
+    public Integer getSheetId(String spreadsheetId, String sheetName) throws java.io.IOException {
+        com.google.api.services.sheets.v4.model.Spreadsheet spreadsheet = sheetsService.spreadsheets()
+                .get(spreadsheetId)
+                .execute();
+        if (spreadsheet.getSheets() != null) {
+            for (com.google.api.services.sheets.v4.model.Sheet sheet : spreadsheet.getSheets()) {
+                if (sheet.getProperties() != null && sheetName.equals(sheet.getProperties().getTitle())) {
+                    return sheet.getProperties().getSheetId();
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Inserta una columna vacía en la posición 0 (Columna A) desplazando las columnas existentes a la derecha.
+     */
+    public void insertColumnAtStart(String spreadsheetId, String sheetName) throws java.io.IOException {
+        Integer sheetId = getSheetId(spreadsheetId, sheetName);
+        if (sheetId == null) {
+            throw new java.io.IOException("No se encontró la hoja '" + sheetName + "' en la planilla.");
+        }
+        com.google.api.services.sheets.v4.model.InsertDimensionRequest insertReq =
+                new com.google.api.services.sheets.v4.model.InsertDimensionRequest()
+                        .setRange(new com.google.api.services.sheets.v4.model.DimensionRange()
+                                .setSheetId(sheetId)
+                                .setDimension("COLUMNS")
+                                .setStartIndex(0)
+                                .setEndIndex(1))
+                        .setInheritFromBefore(false);
+
+        com.google.api.services.sheets.v4.model.BatchUpdateSpreadsheetRequest batchReq =
+                new com.google.api.services.sheets.v4.model.BatchUpdateSpreadsheetRequest()
+                        .setRequests(Collections.singletonList(
+                                new com.google.api.services.sheets.v4.model.Request().setInsertDimension(insertReq)
+                        ));
+        sheetsService.spreadsheets().batchUpdate(spreadsheetId, batchReq).execute();
+    }
+
+    /**
+     * Elimina una columna en el índice base-0 indicado (ej: 9 elimina la columna J).
+     */
+    public void deleteColumnAt(String spreadsheetId, String sheetName, int columnIndex) throws java.io.IOException {
+        Integer sheetId = getSheetId(spreadsheetId, sheetName);
+        if (sheetId == null) {
+            throw new java.io.IOException("No se encontró la hoja '" + sheetName + "' en la planilla.");
+        }
+        com.google.api.services.sheets.v4.model.DeleteDimensionRequest deleteReq =
+                new com.google.api.services.sheets.v4.model.DeleteDimensionRequest()
+                        .setRange(new com.google.api.services.sheets.v4.model.DimensionRange()
+                                .setSheetId(sheetId)
+                                .setDimension("COLUMNS")
+                                .setStartIndex(columnIndex)
+                                .setEndIndex(columnIndex + 1));
+
+        com.google.api.services.sheets.v4.model.BatchUpdateSpreadsheetRequest batchReq =
+                new com.google.api.services.sheets.v4.model.BatchUpdateSpreadsheetRequest()
+                        .setRequests(Collections.singletonList(
+                                new com.google.api.services.sheets.v4.model.Request().setDeleteDimension(deleteReq)
+                        ));
+        sheetsService.spreadsheets().batchUpdate(spreadsheetId, batchReq).execute();
+    }
 }
 
