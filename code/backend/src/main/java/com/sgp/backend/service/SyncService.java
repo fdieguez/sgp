@@ -563,6 +563,7 @@ public class SyncService {
         }
 
         int idColumnIdx = columnMapping.getOrDefault("id", 0);
+        List<com.google.api.services.sheets.v4.model.ValueRange> batchUpdates = new java.util.ArrayList<>();
 
         for (Solicitud s : solicitudes) {
             int targetRow = -1;
@@ -600,16 +601,26 @@ public class SyncService {
             // 2.3. Construir la fila respetando cabeceras y preservando columnas desconocidas (ej. columnas manuales)
             List<Object> rowValues = buildExportRow(s, columnMapping, maxCols, existingRow);
 
-            // Escribir en la fila objetivo exacta
+            // Acumular el rango en el lote para enviarlo en una única llamada batchUpdate (evita HTTP 429)
             String singleRange = "'" + sheetName + "'!A" + targetRow + ":" + lastColLetter + targetRow;
-            googleSheetsService.writeSheet(spreadsheetId, singleRange, List.of(rowValues));
+            batchUpdates.add(new com.google.api.services.sheets.v4.model.ValueRange()
+                    .setRange(singleRange)
+                    .setValues(List.of(rowValues)));
 
             while (existingSheetData.size() < targetRow) {
                 existingSheetData.add(new java.util.ArrayList<>());
             }
             existingSheetData.set(targetRow - 1, rowValues);
         }
-        log.info("Exportación de planilla de salida completada. Se procesaron {} solicitudes.", solicitudes.size());
+
+        // Enviar en bloques de hasta 500 rangos por llamada HTTP (1 sola llamada para 174-500 solicitudes)
+        final int chunkSize = 500;
+        for (int start = 0; start < batchUpdates.size(); start += chunkSize) {
+            int end = Math.min(start + chunkSize, batchUpdates.size());
+            googleSheetsService.batchWriteSheet(spreadsheetId, batchUpdates.subList(start, end));
+        }
+        log.info("Exportación de planilla de salida completada por lote ({} solicitudes en {} llamada/s).",
+                solicitudes.size(), (int) Math.ceil((double) batchUpdates.size() / chunkSize));
 
         return solicitudes.size();
     }

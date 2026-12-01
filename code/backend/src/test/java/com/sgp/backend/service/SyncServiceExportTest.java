@@ -23,17 +23,19 @@ import static org.mockito.Mockito.*;
 class SyncServiceExportTest {
 
     private GoogleSheetsService googleSheetsService;
+    private SolicitudRepository solicitudRepository;
     private SyncService syncService;
 
     @BeforeEach
     void setUp() {
         googleSheetsService = Mockito.mock(GoogleSheetsService.class);
+        solicitudRepository = Mockito.mock(SolicitudRepository.class);
         syncService = new SyncService(
                 googleSheetsService,
                 Mockito.mock(SheetsConfigRepository.class),
                 Mockito.mock(ProjectRepository.class),
                 new ObjectMapper(),
-                Mockito.mock(SolicitudRepository.class),
+                solicitudRepository,
                 Mockito.mock(UserRepository.class),
                 Mockito.mock(PersonRepository.class),
                 Mockito.mock(LocationRepository.class),
@@ -221,6 +223,36 @@ class SyncServiceExportTest {
         assertEquals(26, map.get("inst_resp2_dni"));
         assertEquals(27, map.get("inst_resp2_cargo"));
         assertEquals(28, map.get("inst_nota_pedido"));
+    }
+
+    @Test
+    void exportar200SolicitudesUsaUnaSolaLlamadaBatchUpdateParaEvitarRateLimit429() throws Exception {
+        List<Solicitud> lote200 = new ArrayList<>();
+        for (long i = 1; i <= 200; i++) {
+            Solicitud s = new Solicitud();
+            s.setId(i);
+            s.setStatus("consideracion");
+            s.setDescription("Solicitud " + i);
+            s.setAmount(new BigDecimal("10000"));
+            lote200.add(s);
+        }
+        when(solicitudRepository.findAll()).thenReturn(lote200);
+        when(googleSheetsService.getSheetTitles("sheet-prod-real")).thenReturn(List.of("DESA"));
+
+        List<Object> h1 = List.of("", "", "", "", "", "", "", "", "", "");
+        List<Object> h2 = List.of(
+                "IDENTIFICADOR", "RESPONSABLE", "LOCALIDAD", "BARRIO", "ZONA",
+                "COMO LLEGA", "SOLICITANTE", "TIPO DE PEDIDO", "DESCRIPCIÓN DEL PEDIDO", "MONTO EN DINERO"
+        );
+        when(googleSheetsService.readSheet("sheet-prod-real", "'DESA'!A1:AZ2")).thenReturn(List.of(h1, h2));
+        when(googleSheetsService.readSheet("sheet-prod-real", "'DESA'!A1:J")).thenReturn(List.of(h1, h2));
+
+        int count = syncService.exportarPlanillaSalida("sheet-prod-real", null);
+
+        assertEquals(200, count);
+        // Debe hacer 1 sola llamada batchWriteSheet con las 200 filas y 0 llamadas writeSheet individuales
+        verify(googleSheetsService, times(1)).batchWriteSheet(eq("sheet-prod-real"), argThat(list -> list.size() == 200));
+        verify(googleSheetsService, never()).writeSheet(anyString(), anyString(), anyList());
     }
 
     @Test
