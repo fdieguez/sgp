@@ -510,10 +510,10 @@ public class SyncService {
             return solicitudes.size();
         }
 
-        // 1. Leer las primeras dos filas de cabecera de la hoja
+        // 1. Leer las primeras dos filas de cabecera de la hoja (rango amplio hasta AZ)
         List<List<Object>> headers = null;
         try {
-            headers = googleSheetsService.readSheet(spreadsheetId, "'" + sheetName + "'!A1:AD2");
+            headers = googleSheetsService.readSheet(spreadsheetId, "'" + sheetName + "'!A1:AZ2");
         } catch (Exception e) {
             log.warn("Error leyendo cabeceras de Google Sheets, se asume planilla vacía", e);
         }
@@ -523,143 +523,336 @@ public class SyncService {
         if (needsHeader) {
             headers = new java.util.ArrayList<>();
             headers.add(List.of(
-                "Responsable", "Localidad", "Barrio", "ZONA", "Como llega", "Solicitante", "TIPO DE PEDIDO", "Descripción", "Monto en dinero", "id", "APELLIDO Y NOMBRE", "", "", "", "OBSERVACIONES", "Nombre", "Dirección", "Nombre y Cargo Responsable", "DNI RESPONSABLE"
+                "ID", "Responsable", "Localidad", "Barrio", "ZONA", "Como llega", "Solicitante", "TIPO DE PEDIDO",
+                "Descripción", "Monto en dinero", "Por dónde?", "OBSERVACIONES",
+                "DATOS PERSONALES", "", "", "", "", "", "", "",
+                "INSTITUCION", "", "", "", "", "", "", "", "", ""
             ));
             headers.add(List.of(
-                "", "", "", "", "", "", "", "", "", "", "APELLIDO Y NOMBRE", "DNI", "Telefono", "Empresa", "OBSERVACIONES", "Nombre", "Dirección", "Nombre y Cargo Responsable", "DNI RESPONSABLE"
+                "", "", "", "", "", "", "", "",
+                "", "", "GM - MC - SENADO", "",
+                "APELLIDO Y NOMBRE", "DNI", "Telefono", "Empresa", "Dirección de DNI", "DNI Frente", "DNI Dorso", "Constancia de CBU",
+                "NOMBRE DE LA INSTITUCION", "DIRECCION DE LA INSTITUCION", "LOCALIDAD DE LA INSTITUCION",
+                "Responsable 1: Nombre", "Responsable 1: DNI", "Responsable 1: Cargo",
+                "Responsable 2: Nombre", "Responsable 2: DNI", "Responsable 2: Cargo", "NOTA DE PEDIDO"
             ));
-            googleSheetsService.writeSheet(spreadsheetId, "'" + sheetName + "'!A1:S2", headers);
+            googleSheetsService.writeSheet(spreadsheetId, "'" + sheetName + "'!A1:AD2", headers);
+        } else {
+            // Normalizar estructura: garantizar que la columna ID esté en A (índice 0) y sin columnas ID duplicadas
+            headers = ensureIdColumnFirst(spreadsheetId, sheetName, headers);
         }
 
-        int maxCols = Math.max(headers.get(0).size(), headers.size() > 1 ? headers.get(1).size() : 0);
-        java.util.Map<String, Integer> columnMapping = getColumnMapping(headers.get(0), headers.size() > 1 ? headers.get(1) : null);
+        List<Object> h1 = headers.get(0);
+        List<Object> h2 = headers.size() > 1 ? headers.get(1) : java.util.Collections.emptyList();
+        int maxCols = Math.max(h1.size(), h2.size());
+        java.util.Map<String, Integer> columnMapping = getColumnMapping(h1, h2);
 
         if (!columnMapping.containsKey("id")) {
-            throw new IllegalArgumentException("La planilla no contiene la columna obligatoria 'IDENTIFICACIÓN' o 'IDENTIFICADOR' al principio. Por favor, agregue esta columna en la planilla para mapear el ID.");
+            throw new IllegalArgumentException("La planilla no contiene la columna obligatoria 'ID' al principio.");
         }
 
-        List<List<Object>> dataRows = new java.util.ArrayList<>();
+        String lastColLetter = toColLetter(Math.max(maxCols - 1, 0));
 
-        for (Solicitud s : solicitudes) {
-            java.util.Map<String, Object> detalleMap = getSubsidioDetalle(s);
-
-            String localidadName = "";
-            String barrioName = "";
-            if (s.getLocation() != null) {
-                if ("NEIGHBORHOOD".equalsIgnoreCase(s.getLocation().getType())) {
-                    barrioName = s.getLocation().getName();
-                    localidadName = s.getLocation().getParent() != null ? s.getLocation().getParent().getName() : "";
-                } else {
-                    localidadName = s.getLocation().getName();
-                }
-            }
-
-            // Crear fila de tamaño maxCols rellena de cadenas vacías
-            List<Object> rowValues = new java.util.ArrayList<>(java.util.Collections.nCopies(maxCols, ""));
-
-            // Mapear cada valor a su columna correspondiente si está en el mapa
-            setRowVal(rowValues, columnMapping, "id", s.getId().toString());
-            setRowVal(rowValues, columnMapping, "fecha_ingreso", s.getEntryDate() != null ? s.getEntryDate().toString() : "");
-            setRowVal(rowValues, columnMapping, "origen", s.getOrigin() != null ? s.getOrigin() : "");
-            setRowVal(rowValues, columnMapping, "responsable", s.getResponsable() != null ? s.getResponsable().getFirstName() + " " + s.getResponsable().getLastName() : "");
-            setRowVal(rowValues, columnMapping, "solicitante_nombre", s.getPerson() != null ? s.getPerson().getName() : "");
-            setRowVal(rowValues, columnMapping, "localidad", localidadName);
-            setRowVal(rowValues, columnMapping, "barrio", barrioName);
-            setRowVal(rowValues, columnMapping, "descripcion", s.getDescription() != null ? s.getDescription() : "");
-            setRowVal(rowValues, columnMapping, "monto_solicitado", s.getAmount() != null ? s.getAmount().toString() : "0");
-            setRowVal(rowValues, columnMapping, "fecha_otorgamiento", s.getGrantDate() != null ? s.getGrantDate().toString() : "");
-            setRowVal(rowValues, columnMapping, "por_donde", s.getPorDonde() != null ? s.getPorDonde() : "");
-
-            // Atributos de resolución dinámicos
-            setRowVal(rowValues, columnMapping, "tipo_pedido", getFieldValue(detalleMap, "Tipo de pedido"));
-            setRowVal(rowValues, columnMapping, "pers_nombre", getFieldValue(detalleMap, "Nombre y apellido"));
-            setRowVal(rowValues, columnMapping, "pers_dni", getFieldValue(detalleMap, "DNI"));
-            setRowVal(rowValues, columnMapping, "pers_direccion", getFieldValue(detalleMap, "Dirección de DNI"));
-            setRowVal(rowValues, columnMapping, "pers_dni_frente", buildAttachmentLink(detalleMap.get("DNI frente")));
-            setRowVal(rowValues, columnMapping, "pers_dni_dorso", buildAttachmentLink(detalleMap.get("DNI dorso")));
-            setRowVal(rowValues, columnMapping, "pers_cbu", buildAttachmentLink(detalleMap.get("Constancia de CBU")));
-
-            setRowVal(rowValues, columnMapping, "inst_nombre", getFieldValue(detalleMap, "Nombre de institución"));
-            setRowVal(rowValues, columnMapping, "inst_direccion", getFieldValue(detalleMap, "Dirección de institución"));
-            setRowVal(rowValues, columnMapping, "inst_localidad", getFieldValue(detalleMap, "Localidad"));
-            setRowVal(rowValues, columnMapping, "inst_resp1_nombre", getFieldValue(detalleMap, "Responsable 1: Nombre"));
-            setRowVal(rowValues, columnMapping, "inst_resp1_dni", getFieldValue(detalleMap, "Responsable 1: DNI"));
-            setRowVal(rowValues, columnMapping, "inst_resp1_cargo", getFieldValue(detalleMap, "Responsable 1: Cargo"));
-            setRowVal(rowValues, columnMapping, "inst_resp2_nombre", getFieldValue(detalleMap, "Responsable 2: Nombre"));
-            setRowVal(rowValues, columnMapping, "inst_resp2_dni", getFieldValue(detalleMap, "Responsable 2: DNI"));
-            setRowVal(rowValues, columnMapping, "inst_resp2_cargo", getFieldValue(detalleMap, "Responsable 2: Cargo"));
-            setRowVal(rowValues, columnMapping, "inst_nota_pedido", buildAttachmentLink(detalleMap.get("Nota de pedido")));
-
-            dataRows.add(rowValues);
-        }
-
-        // Buscar filas existentes en Google Sheets para posicionamiento exacto
+        // 2. Leer todas las filas existentes (sin límite artificial de 300) para sobrescribir por ID y preservar columnas no mapeadas
         List<List<Object>> existingSheetData = null;
         try {
-            existingSheetData = googleSheetsService.readSheet(spreadsheetId, "'" + sheetName + "'!A1:AD300");
+            existingSheetData = googleSheetsService.readSheet(spreadsheetId, "'" + sheetName + "'!A1:" + lastColLetter);
         } catch (Exception e) {
             log.warn("No se pudo leer el contenido previo para posicionamiento exacto", e);
+        }
+        if (existingSheetData == null) {
+            existingSheetData = new java.util.ArrayList<>();
+        } else {
+            existingSheetData = new java.util.ArrayList<>(existingSheetData);
         }
 
         int idColumnIdx = columnMapping.getOrDefault("id", 0);
 
-        for (int i = 0; i < solicitudes.size(); i++) {
-            Solicitud s = solicitudes.get(i);
-            List<Object> row = dataRows.get(i);
-
+        for (Solicitud s : solicitudes) {
             int targetRow = -1;
-            if (existingSheetData != null) {
-                // 1. Buscar si el ID ya existe en la planilla para actualizar esa fila
-                for (int r = 2; r < existingSheetData.size(); r++) {
-                    List<Object> currRow = existingSheetData.get(r);
-                    if (currRow.size() > idColumnIdx) {
-                        String cellVal = String.valueOf(currRow.get(idColumnIdx)).trim();
-                        if (s.getId().toString().equals(cellVal)) {
-                            targetRow = r + 1; // Fila 1-based
-                            break;
-                        }
+            List<Object> existingRow = null;
+
+            // 2.1. Buscar si el ID ya existe en la planilla para sobrescribir esa misma fila (idempotente)
+            for (int r = 2; r < existingSheetData.size(); r++) {
+                List<Object> currRow = existingSheetData.get(r);
+                if (currRow != null && currRow.size() > idColumnIdx && currRow.get(idColumnIdx) != null) {
+                    String cellVal = String.valueOf(currRow.get(idColumnIdx)).trim();
+                    if (s.getId().toString().equals(cellVal)) {
+                        targetRow = r + 1; // Fila 1-based
+                        existingRow = currRow;
+                        break;
                     }
                 }
+            }
 
-                // 2. Si no existe, buscar la primera fila donde la columna A (IDENTIFICADOR) esté vacía
-                if (targetRow == -1) {
-                    for (int r = 2; r < existingSheetData.size(); r++) {
-                        List<Object> currRow = existingSheetData.get(r);
-                        if (currRow.isEmpty() || currRow.size() <= idColumnIdx || currRow.get(idColumnIdx) == null || currRow.get(idColumnIdx).toString().trim().isEmpty()) {
-                            targetRow = r + 1;
-                            break;
-                        }
+            // 2.2. Si no existe, buscar la primera fila vacía (sin ID ni datos) a partir de la fila 3
+            if (targetRow == -1) {
+                for (int r = 2; r < existingSheetData.size(); r++) {
+                    List<Object> currRow = existingSheetData.get(r);
+                    boolean rowEmpty = (currRow == null || currRow.isEmpty() || currRow.stream().allMatch(c -> c == null || c.toString().trim().isEmpty()));
+                    if (rowEmpty) {
+                        targetRow = r + 1;
+                        break;
                     }
                 }
             }
 
             if (targetRow == -1) {
-                targetRow = (existingSheetData != null ? existingSheetData.size() + 1 : 3);
+                targetRow = Math.max(existingSheetData.size() + 1, 3);
             }
+
+            // 2.3. Construir la fila respetando cabeceras y preservando columnas desconocidas (ej. columnas manuales)
+            List<Object> rowValues = buildExportRow(s, columnMapping, maxCols, existingRow);
 
             // Escribir en la fila objetivo exacta
-            String singleRange = "'" + sheetName + "'!A" + targetRow + ":AD" + targetRow;
-            googleSheetsService.writeSheet(spreadsheetId, singleRange, List.of(row));
+            String singleRange = "'" + sheetName + "'!A" + targetRow + ":" + lastColLetter + targetRow;
+            googleSheetsService.writeSheet(spreadsheetId, singleRange, List.of(rowValues));
 
-            if (existingSheetData != null) {
-                while (existingSheetData.size() < targetRow) {
-                    existingSheetData.add(new java.util.ArrayList<>());
-                }
-                existingSheetData.set(targetRow - 1, row);
+            while (existingSheetData.size() < targetRow) {
+                existingSheetData.add(new java.util.ArrayList<>());
             }
+            existingSheetData.set(targetRow - 1, rowValues);
         }
         log.info("Exportación de planilla de salida completada. Se procesaron {} solicitudes.", solicitudes.size());
-
-
 
         return solicitudes.size();
     }
 
-    private void setRowVal(List<Object> row, java.util.Map<String, Integer> map, String key, String val) {
+    /**
+     * Verifica que la columna ID esté en la posición 0 (Columna A) y elimina cualquier columna ID duplicada en otra posición.
+     * Si se inserta ID en A y existía una columna ID en otra posición, migra los IDs existentes hacia A antes de eliminarla.
+     */
+    List<List<Object>> ensureIdColumnFirst(String spreadsheetId, String sheetName, List<List<Object>> headers) throws java.io.IOException {
+        List<Object> h1 = headers.get(0);
+        List<Object> h2 = headers.size() > 1 ? headers.get(1) : java.util.Collections.emptyList();
+        int size = Math.max(h1.size(), h2.size());
+
+        List<Integer> idIndices = new java.util.ArrayList<>();
+        for (int j = 0; j < size; j++) {
+            if (isIdHeader(getCleanHeaderVal(h1, j), getCleanHeaderVal(h2, j))) {
+                idIndices.add(j);
+            }
+        }
+
+        boolean idInFirstCol = !idIndices.isEmpty() && idIndices.get(0) == 0;
+        boolean hasDuplicateIds = idIndices.size() > 1 || (!idInFirstCol && !idIndices.isEmpty());
+
+        if (idInFirstCol && !hasDuplicateIds) {
+            return headers;
+        }
+
+        if (!idInFirstCol) {
+            log.info("La columna ID no está en A en la hoja '{}'. Insertando columna ID al principio.", sheetName);
+            googleSheetsService.insertColumnAtStart(spreadsheetId, sheetName);
+            googleSheetsService.writeSheet(spreadsheetId, "'" + sheetName + "'!A1:A2", List.of(List.of("ID"), List.of("")));
+
+            // Si había una columna ID previa, ahora quedó desplazada +1: migrar sus valores hacia A
+            if (!idIndices.isEmpty()) {
+                int shiftedFirstOldIdCol = idIndices.get(0) + 1;
+                String oldColLetter = toColLetter(shiftedFirstOldIdCol);
+                List<List<Object>> oldIdValues = googleSheetsService.readSheet(spreadsheetId, "'" + sheetName + "'!" + oldColLetter + "3:" + oldColLetter);
+                if (oldIdValues != null && !oldIdValues.isEmpty()) {
+                    googleSheetsService.writeSheet(spreadsheetId, "'" + sheetName + "'!A3:A" + (oldIdValues.size() + 2), oldIdValues);
+                }
+            }
+
+            // Eliminar todas las columnas ID anteriores (ya desplazadas +1) de derecha a izquierda
+            for (int k = idIndices.size() - 1; k >= 0; k--) {
+                int colToDelete = idIndices.get(k) + 1;
+                log.info("Eliminando columna ID duplicada en índice {} de la hoja '{}'.", colToDelete, sheetName);
+                googleSheetsService.deleteColumnAt(spreadsheetId, sheetName, colToDelete);
+            }
+        } else {
+            // ID ya está en A, pero hay duplicados en índices > 0: eliminar de derecha a izquierda
+            for (int k = idIndices.size() - 1; k >= 1; k--) {
+                int colToDelete = idIndices.get(k);
+                log.info("Eliminando columna ID duplicada en índice {} de la hoja '{}'.", colToDelete, sheetName);
+                googleSheetsService.deleteColumnAt(spreadsheetId, sheetName, colToDelete);
+            }
+        }
+
+        // Re-leer las cabeceras normalizadas
+        List<List<Object>> refreshed = googleSheetsService.readSheet(spreadsheetId, "'" + sheetName + "'!A1:AZ2");
+        return (refreshed != null && !refreshed.isEmpty()) ? refreshed : headers;
+    }
+
+    /**
+     * Construye una fila lista para escribir en Google Sheets respetando el mapeo de columnas.
+     * - Los montos se envían como valor numérico real (BigDecimal) para que Sheets los sume y formatee.
+     * - Las columnas desconocidas (no presentes en columnMapping) quedan en blanco en filas nuevas
+     *   y conservan su contenido previo cuando se sobrescribe una fila existente.
+     */
+    List<Object> buildExportRow(Solicitud s, java.util.Map<String, Integer> columnMapping, int maxCols, List<Object> existingRow) {
+        java.util.Map<String, Object> detalleMap = getSubsidioDetalle(s);
+
+        String localidadName = "";
+        String barrioName = "";
+        if (s.getLocation() != null) {
+            if ("NEIGHBORHOOD".equalsIgnoreCase(s.getLocation().getType())) {
+                barrioName = s.getLocation().getName() != null ? s.getLocation().getName() : "";
+                localidadName = s.getLocation().getParent() != null && s.getLocation().getParent().getName() != null
+                        ? s.getLocation().getParent().getName() : "";
+            } else {
+                localidadName = s.getLocation().getName() != null ? s.getLocation().getName() : "";
+            }
+        }
+        if (localidadName.isEmpty() && s.getLocationName() != null) {
+            localidadName = s.getLocationName();
+        }
+        if (barrioName.isEmpty() && s.getBarrio() != null) {
+            barrioName = s.getBarrio();
+        }
+
+        // Inicializar preservando valores previos en columnas no mapeadas (o vacío si es fila nueva)
+        List<Object> rowValues = new java.util.ArrayList<>(maxCols);
+        for (int c = 0; c < maxCols; c++) {
+            if (existingRow != null && c < existingRow.size() && existingRow.get(c) != null) {
+                rowValues.add(existingRow.get(c));
+            } else {
+                rowValues.add("");
+            }
+        }
+
+        String responsableNombre = formatUserName(s.getResponsable());
+        String zona = s.getZone() != null && !s.getZone().trim().isEmpty()
+                ? s.getZone().trim()
+                : (s.getResponsable() != null && s.getResponsable().getZone() != null ? s.getResponsable().getZone().trim() : "");
+        String tipoPedido = getFieldValue(detalleMap, "Tipo de pedido");
+        boolean esPersonal = "Personal".equalsIgnoreCase(tipoPedido)
+                || (tipoPedido.isEmpty() && s.getPerson() != null && "Personal".equalsIgnoreCase(s.getPerson().getType()));
+        boolean esInstitucional = !esPersonal && (
+                tipoPedido.toLowerCase().contains("institucional")
+                || (s.getPerson() != null && "Institucional".equalsIgnoreCase(s.getPerson().getType()))
+        );
+
+        // Monto numérico real con fallback al detalle de resolución
+        java.math.BigDecimal montoNumerico = resolveExportAmount(s, detalleMap);
+
+        String observaciones = (s.getObservation() != null && !s.getObservation().trim().isEmpty())
+                ? s.getObservation().trim()
+                : getFieldValue(detalleMap, "Observaciones");
+
+        // Datos personales con fallback a la ficha del solicitante cuando corresponde
+        String persNombre = getFieldValue(detalleMap, "Nombre y apellido");
+        if (persNombre.isEmpty() && esPersonal && s.getPerson() != null && s.getPerson().getName() != null) {
+            persNombre = s.getPerson().getName();
+        }
+        String persDni = getFieldValue(detalleMap, "DNI");
+        if (persDni.isEmpty() && esPersonal && s.getPerson() != null && s.getPerson().getDni() != null) {
+            persDni = s.getPerson().getDni();
+        }
+        String persTelefono = getFieldValue(detalleMap, "Teléfono");
+        if (persTelefono.isEmpty() && s.getPerson() != null && s.getPerson().getPhone() != null) {
+            persTelefono = s.getPerson().getPhone();
+        }
+        String persCompania = getFieldValue(detalleMap, "Compañía");
+
+        // Datos de institución con fallback
+        String instNombre = getFieldValue(detalleMap, "Nombre de institución");
+        if (instNombre.isEmpty() && esInstitucional && s.getPerson() != null && s.getPerson().getName() != null) {
+            instNombre = s.getPerson().getName();
+        }
+        String instDireccion = getFieldValue(detalleMap, "Dirección de institución");
+        if (instDireccion.isEmpty() && esInstitucional && s.getDireccion() != null) {
+            instDireccion = s.getDireccion();
+        }
+        String instLocalidad = getFieldValue(detalleMap, "Localidad");
+        if (instLocalidad.isEmpty() && esInstitucional) {
+            instLocalidad = localidadName;
+        }
+
+        // Escribir cada valor exactamente en la columna mapeada por nombre de encabezado
+        setRowVal(rowValues, columnMapping, "id", s.getId());
+        setRowVal(rowValues, columnMapping, "fecha_ingreso", s.getEntryDate() != null ? s.getEntryDate().toString() : "");
+        setRowVal(rowValues, columnMapping, "origen", s.getOrigin() != null ? s.getOrigin() : "");
+        setRowVal(rowValues, columnMapping, "responsable", responsableNombre);
+        setRowVal(rowValues, columnMapping, "zona", zona);
+        setRowVal(rowValues, columnMapping, "solicitante_nombre", s.getPerson() != null && s.getPerson().getName() != null ? s.getPerson().getName() : "");
+        setRowVal(rowValues, columnMapping, "localidad", localidadName);
+        setRowVal(rowValues, columnMapping, "barrio", barrioName);
+        setRowVal(rowValues, columnMapping, "descripcion", s.getDescription() != null ? s.getDescription() : "");
+        setRowVal(rowValues, columnMapping, "monto_solicitado", montoNumerico != null ? montoNumerico : java.math.BigDecimal.ZERO);
+        setRowVal(rowValues, columnMapping, "fecha_otorgamiento", s.getGrantDate() != null ? s.getGrantDate().toString() : "");
+        setRowVal(rowValues, columnMapping, "observaciones", observaciones);
+
+        // Solo sobrescribir por_donde si SGP tiene un valor (para no borrar lo que el resolutor haya completado en la planilla)
+        if (s.getPorDonde() != null && !s.getPorDonde().trim().isEmpty()) {
+            setRowVal(rowValues, columnMapping, "por_donde", s.getPorDonde().trim());
+        } else if (existingRow == null) {
+            setRowVal(rowValues, columnMapping, "por_donde", "");
+        }
+
+        // Atributos de resolución dinámicos
+        setRowVal(rowValues, columnMapping, "tipo_pedido", tipoPedido);
+        setRowVal(rowValues, columnMapping, "pers_nombre", persNombre);
+        setRowVal(rowValues, columnMapping, "pers_dni", persDni);
+        setRowVal(rowValues, columnMapping, "pers_telefono", persTelefono);
+        setRowVal(rowValues, columnMapping, "pers_compania", persCompania);
+        setRowVal(rowValues, columnMapping, "pers_direccion", getFieldValue(detalleMap, "Dirección de DNI"));
+        setRowVal(rowValues, columnMapping, "pers_dni_frente", buildAttachmentLink(detalleMap.get("DNI frente")));
+        setRowVal(rowValues, columnMapping, "pers_dni_dorso", buildAttachmentLink(detalleMap.get("DNI dorso")));
+        setRowVal(rowValues, columnMapping, "pers_cbu", buildAttachmentLink(detalleMap.get("Constancia de CBU")));
+
+        setRowVal(rowValues, columnMapping, "inst_nombre", instNombre);
+        setRowVal(rowValues, columnMapping, "inst_direccion", instDireccion);
+        setRowVal(rowValues, columnMapping, "inst_localidad", instLocalidad);
+        setRowVal(rowValues, columnMapping, "inst_resp1_nombre", getFieldValue(detalleMap, "Responsable 1: Nombre"));
+        setRowVal(rowValues, columnMapping, "inst_resp1_dni", getFieldValue(detalleMap, "Responsable 1: DNI"));
+        setRowVal(rowValues, columnMapping, "inst_resp1_cargo", getFieldValue(detalleMap, "Responsable 1: Cargo"));
+        setRowVal(rowValues, columnMapping, "inst_resp2_nombre", getFieldValue(detalleMap, "Responsable 2: Nombre"));
+        setRowVal(rowValues, columnMapping, "inst_resp2_dni", getFieldValue(detalleMap, "Responsable 2: DNI"));
+        setRowVal(rowValues, columnMapping, "inst_resp2_cargo", getFieldValue(detalleMap, "Responsable 2: Cargo"));
+        setRowVal(rowValues, columnMapping, "inst_nota_pedido", buildAttachmentLink(detalleMap.get("Nota de pedido")));
+
+        return rowValues;
+    }
+
+    /**
+     * Resuelve el monto numérico a exportar: prioriza s.amount (> 0) y cae al detalle de resolución ("Monto" / "Monto solicitado").
+     */
+    private java.math.BigDecimal resolveExportAmount(Solicitud s, java.util.Map<String, Object> detalleMap) {
+        if (s.getAmount() != null && s.getAmount().compareTo(java.math.BigDecimal.ZERO) > 0) {
+            return s.getAmount();
+        }
+        String montoDetalle = getFieldValue(detalleMap, "Monto");
+        if (montoDetalle.isEmpty()) {
+            montoDetalle = getFieldValue(detalleMap, "Monto solicitado");
+        }
+        if (!montoDetalle.isEmpty()) {
+            java.math.BigDecimal parsed = parseAmount(montoDetalle);
+            if (parsed != null) {
+                return parsed;
+            }
+        }
+        return s.getAmount() != null ? s.getAmount() : java.math.BigDecimal.ZERO;
+    }
+
+    private String formatUserName(com.sgp.backend.entity.User user) {
+        if (user == null) return "";
+        String first = user.getFirstName() != null ? user.getFirstName().trim() : "";
+        String last = user.getLastName() != null ? user.getLastName().trim() : "";
+        String full = (first + " " + last).trim();
+        return !full.isEmpty() ? full : (user.getEmail() != null ? user.getEmail() : "");
+    }
+
+    /**
+     * Convierte un índice de columna base-0 a letra de Google Sheets (0 -> A, 25 -> Z, 26 -> AA).
+     */
+    String toColLetter(int colIndex) {
+        StringBuilder sb = new StringBuilder();
+        int n = colIndex;
+        while (n >= 0) {
+            sb.insert(0, (char) ('A' + (n % 26)));
+            n = (n / 26) - 1;
+        }
+        return sb.toString();
+    }
+
+    private void setRowVal(List<Object> row, java.util.Map<String, Integer> map, String key, Object val) {
         if (map.containsKey(key)) {
             int idx = map.get(key);
             if (idx >= 0 && idx < row.size()) {
-                row.set(idx, val);
+                row.set(idx, val != null ? val : "");
             }
         }
     }
@@ -1082,7 +1275,18 @@ public class SyncService {
         return updatedCount;
     }
 
-    private java.util.Map<String, Integer> getColumnMapping(List<Object> h1, List<Object> h2) {
+    private boolean isIdHeader(String val1, String val2) {
+        return "id".equals(val1) || "id".equals(val2)
+                || containsAny(val1, "identificador", "identificacion", "nro orden", "n° orden", "nro solicitud", "solicitud #")
+                || containsAny(val2, "identificador", "identificacion", "nro orden", "n° orden", "nro solicitud", "solicitud #");
+    }
+
+    /**
+     * Mapea dinámicamente cada columna de la planilla según sus cabeceras (fila 1 y fila 2).
+     * Evalúa primero las cabeceras más específicas para evitar cruces entre Responsable territorial
+     * y Responsables 1/2 de Institución, y deja sin mapear cualquier columna desconocida.
+     */
+    java.util.Map<String, Integer> getColumnMapping(List<Object> h1, List<Object> h2) {
         java.util.Map<String, Integer> mapping = new java.util.HashMap<>();
         int size = Math.max(h1 != null ? h1.size() : 0, h2 != null ? h2.size() : 0);
 
@@ -1090,115 +1294,130 @@ public class SyncService {
             String val1 = getCleanHeaderVal(h1, j);
             String val2 = getCleanHeaderVal(h2, j);
 
-            if ("id".equals(val1) || "id".equals(val2) || 
-                containsAny(val1, "identificador", "identificacion", "nro orden", "n° orden", "orden", "expediente", "solicitud #", "nro solicitud") || 
-                containsAny(val2, "identificador", "identificacion", "nro orden", "n° orden", "orden", "expediente", "solicitud #", "nro solicitud")) {
-                if (!mapping.containsKey("id")) {
-                    mapping.put("id", j);
-                }
+            if (isIdHeader(val1, val2)) {
+                mapping.putIfAbsent("id", j);
             }
-            else if (containsAny(val1, "responsable") || containsAny(val2, "responsable")) {
-                if (!containsAny(val1, "cargo", "dni") && !containsAny(val2, "cargo", "dni")) {
-                    mapping.put("responsable", j);
-                }
+            // Responsables 2 de Institución (evaluar antes que Responsable 1 y Responsable general)
+            else if (containsAny(val1, "responsable 2: nombre", "responsable2: nombre", "nombre responsable 2")
+                    || containsAny(val2, "responsable 2: nombre", "responsable2: nombre", "nombre responsable 2")) {
+                mapping.put("inst_resp2_nombre", j);
+            }
+            else if (containsAny(val1, "responsable 2: dni", "responsable2: dni", "dni responsable 2")
+                    || containsAny(val2, "responsable 2: dni", "responsable2: dni", "dni responsable 2")) {
+                mapping.put("inst_resp2_dni", j);
+            }
+            else if (containsAny(val1, "responsable 2: cargo", "responsable2: cargo", "cargo responsable 2")
+                    || containsAny(val2, "responsable 2: cargo", "responsable2: cargo", "cargo responsable 2")) {
+                mapping.put("inst_resp2_cargo", j);
+            }
+            // Responsable 1 de Institución (evaluar antes que Responsable general)
+            else if (containsAny(val1, "responsable 1: nombre", "responsable1: nombre", "nombre responsable 1", "nombre y cargo responsable")
+                    || containsAny(val2, "responsable 1: nombre", "responsable1: nombre", "nombre responsable 1", "nombre y cargo responsable")
+                    || ("nombre responsable".equals(val2) && j > 5)) {
+                mapping.put("inst_resp1_nombre", j);
+            }
+            else if (containsAny(val1, "responsable 1: dni", "responsable1: dni", "dni responsable 1", "dni responsable")
+                    || containsAny(val2, "responsable 1: dni", "responsable1: dni", "dni responsable 1", "dni responsable")) {
+                mapping.put("inst_resp1_dni", j);
+            }
+            else if (containsAny(val1, "responsable 1: cargo", "responsable1: cargo", "cargo responsable 1")
+                    || containsAny(val2, "responsable 1: cargo", "responsable1: cargo", "cargo responsable 1")) {
+                mapping.put("inst_resp1_cargo", j);
+            }
+            // Responsable territorial de SGP (coincidencia estricta, nunca pisa con Responsable 1/2)
+            else if ("responsable".equals(val1) || "responsable".equals(val2)
+                    || containsAny(val1, "responsable territorial", "responsable sgp")
+                    || containsAny(val2, "responsable territorial", "responsable sgp")) {
+                mapping.putIfAbsent("responsable", j);
+            }
+            // Institución: Nombre, Dirección y Localidad explícitos (prioritarios sobre bloques genéricos)
+            else if (containsAny(val1, "nombre de la institucion", "nombre de institucion", "nombre institucion", "nombre inst")
+                    || containsAny(val2, "nombre de la institucion", "nombre de institucion", "nombre institucion", "nombre inst")) {
+                mapping.put("inst_nombre", j);
+            }
+            else if (containsAny(val1, "direccion de la institucion", "direccion de institucion", "direccion institucion", "direccion inst")
+                    || containsAny(val2, "direccion de la institucion", "direccion de institucion", "direccion institucion", "direccion inst")) {
+                mapping.put("inst_direccion", j);
+            }
+            else if (containsAny(val1, "localidad de la institucion", "localidad de institucion", "localidad institucion", "localidad inst")
+                    || containsAny(val2, "localidad de la institucion", "localidad de institucion", "localidad institucion", "localidad inst")) {
+                mapping.put("inst_localidad", j);
             }
             else if ("localidad".equals(val1) || "localidad".equals(val2)) {
                 if (!mapping.containsKey("localidad")) {
                     mapping.put("localidad", j);
                 } else {
-                    mapping.put("inst_localidad", j);
+                    mapping.putIfAbsent("inst_localidad", j);
                 }
             }
             else if ("barrio".equals(val1) || "barrio".equals(val2)) {
-                mapping.put("barrio", j);
+                mapping.putIfAbsent("barrio", j);
             }
             else if ("zona".equals(val1) || "zona".equals(val2)) {
-                mapping.put("zona", j);
+                mapping.putIfAbsent("zona", j);
             }
             else if (containsAny(val1, "como llega", "origen") || containsAny(val2, "como llega", "origen")) {
-                mapping.put("origen", j);
+                mapping.putIfAbsent("origen", j);
             }
             else if ("solicitante".equals(val1) || "solicitante".equals(val2)) {
-                mapping.put("solicitante_nombre", j);
+                mapping.putIfAbsent("solicitante_nombre", j);
             }
             else if (containsAny(val1, "tipo de pedido", "tipo_pedido") || containsAny(val2, "tipo de pedido", "tipo_pedido")) {
-                mapping.put("tipo_pedido", j);
+                mapping.putIfAbsent("tipo_pedido", j);
             }
             else if (containsAny(val1, "descripcion", "detalle") || containsAny(val2, "descripcion", "detalle")) {
-                mapping.put("descripcion", j);
+                mapping.putIfAbsent("descripcion", j);
+            }
+            else if (containsAny(val1, "observacion", "observaciones") || containsAny(val2, "observacion", "observaciones")) {
+                mapping.putIfAbsent("observaciones", j);
             }
             else if (containsAny(val1, "monto", "importe") || containsAny(val2, "monto", "importe")) {
-                mapping.put("monto_solicitado", j);
+                mapping.putIfAbsent("monto_solicitado", j);
             }
             else if (containsAny(val1, "fecha") || containsAny(val2, "fecha")) {
                 if (containsAny(val1, "otorgamiento") || containsAny(val2, "otorgamiento")) {
-                    mapping.put("fecha_otorgamiento", j);
+                    mapping.putIfAbsent("fecha_otorgamiento", j);
                 } else {
-                    if (!mapping.containsKey("fecha_ingreso")) {
-                        mapping.put("fecha_ingreso", j);
-                    }
+                    mapping.putIfAbsent("fecha_ingreso", j);
                 }
             }
-            else if (containsAny(val1, "por donde", "gm - mc") || containsAny(val2, "por donde", "gm - mc") || "gm - mc - senado".equals(val2)) {
-                mapping.put("por_donde", j);
+            else if (containsAny(val1, "por donde", "gm - mc") || containsAny(val2, "por donde", "gm - mc")) {
+                mapping.putIfAbsent("por_donde", j);
             }
             else if ("apellido y nombre".equals(val1) || "apellido y nombre".equals(val2)) {
-                mapping.put("pers_nombre", j);
+                mapping.putIfAbsent("pers_nombre", j);
             }
             else if ("dni".equals(val1) || "dni".equals(val2)) {
-                if (!containsAny(val1, "responsable") && !containsAny(val2, "responsable")) {
-                    mapping.put("pers_dni", j);
-                }
+                mapping.putIfAbsent("pers_dni", j);
             }
             else if (containsAny(val1, "telefono") || containsAny(val2, "telefono")) {
-                mapping.put("pers_telefono", j);
+                mapping.putIfAbsent("pers_telefono", j);
             }
             else if (containsAny(val1, "empresa", "compania") || containsAny(val2, "empresa", "compania")) {
-                mapping.put("pers_compania", j);
+                mapping.putIfAbsent("pers_compania", j);
             }
             else if (containsAny(val1, "direccion de dni", "direccion dni") || containsAny(val2, "direccion de dni", "direccion dni")) {
-                mapping.put("pers_direccion", j);
+                mapping.putIfAbsent("pers_direccion", j);
             }
             else if (containsAny(val1, "dni frente") || containsAny(val2, "dni frente")) {
-                mapping.put("pers_dni_frente", j);
+                mapping.putIfAbsent("pers_dni_frente", j);
             }
             else if (containsAny(val1, "dni dorso", "dni atras") || containsAny(val2, "dni dorso", "dni atras")) {
-                mapping.put("pers_dni_dorso", j);
+                mapping.putIfAbsent("pers_dni_dorso", j);
             }
             else if ("cbu".equals(val1) || "cbu".equals(val2) || containsAny(val1, "constancia de cbu") || containsAny(val2, "constancia de cbu")) {
-                mapping.put("pers_cbu", j);
+                mapping.putIfAbsent("pers_cbu", j);
             }
             else if ("nombre".equals(val2) && j > 14) {
-                mapping.put("inst_nombre", j);
+                mapping.putIfAbsent("inst_nombre", j);
             }
-            else if (("direccion".equals(val2) || "dirección".equals(val2)) && j > 14) {
-                mapping.put("inst_direccion", j);
-            }
-            else if (containsAny(val1, "responsable 1: nombre", "responsable1: nombre") || containsAny(val2, "responsable 1: nombre", "responsable1: nombre") || "nombre y cargo responsable".equals(val2)) {
-                mapping.put("inst_resp1_nombre", j);
-            }
-            else if (containsAny(val1, "responsable 1: dni", "responsable1: dni") || containsAny(val2, "responsable 1: dni", "responsable1: dni") || "dni responsable".equals(val2)) {
-                mapping.put("inst_resp1_dni", j);
-            }
-            else if (containsAny(val1, "responsable 1: cargo", "responsable1: cargo") || containsAny(val2, "responsable 1: cargo", "responsable1: cargo")) {
-                mapping.put("inst_resp1_cargo", j);
-            }
-            else if (containsAny(val1, "responsable 2: nombre", "responsable2: nombre") || containsAny(val2, "responsable 2: nombre", "responsable2: nombre")) {
-                mapping.put("inst_resp2_nombre", j);
-            }
-            else if (containsAny(val1, "responsable 2: dni", "responsable2: dni") || containsAny(val2, "responsable 2: dni", "responsable2: dni")) {
-                mapping.put("inst_resp2_dni", j);
-            }
-            else if (containsAny(val1, "responsable 2: cargo", "responsable2: cargo") || containsAny(val2, "responsable 2: cargo", "responsable2: cargo")) {
-                mapping.put("inst_resp2_cargo", j);
+            else if ("direccion".equals(val2) && j > 14) {
+                mapping.putIfAbsent("inst_direccion", j);
             }
             else if (containsAny(val1, "nota de pedido", "nota_pedido") || containsAny(val2, "nota de pedido", "nota_pedido")) {
-                mapping.put("inst_nota_pedido", j);
+                mapping.putIfAbsent("inst_nota_pedido", j);
             }
-        }
-
-        if (!mapping.containsKey("por_donde") && size > 9) {
-            mapping.put("por_donde", 10);
+            // Cualquier otra columna desconocida (ej. "Color de pelo") se ignora sin afectar las demás
         }
 
         return mapping;
@@ -1222,16 +1441,19 @@ public class SyncService {
     }
 
     /**
-     * Busca la primera asignación de resolución de tipo Subsidio (Dinero o Especie).
+     * Busca la asignación de resolución de tipo Subsidio priorizando SUBSIDIO EN DINERO sobre SUBSIDIO EN ESPECIE.
      */
     private SolicitudResolutorAssignment findSubsidioAssignment(Solicitud solicitud) {
         if (solicitud == null || solicitud.getResolutorAssignments() == null) {
             return null;
         }
         return solicitud.getResolutorAssignments().stream()
-                .filter(a -> a.getTipoResolucion() != null && a.getTipoResolucion().toUpperCase().contains("SUBSIDIO"))
+                .filter(a -> a.getTipoResolucion() != null && a.getTipoResolucion().toUpperCase().contains("DINERO"))
                 .findFirst()
-                .orElse(null);
+                .orElseGet(() -> solicitud.getResolutorAssignments().stream()
+                        .filter(a -> a.getTipoResolucion() != null && a.getTipoResolucion().toUpperCase().contains("SUBSIDIO"))
+                        .findFirst()
+                        .orElse(null));
     }
 
     private java.util.Map<String, Object> getSubsidioDetalle(Solicitud solicitud) {

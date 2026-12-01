@@ -1291,10 +1291,35 @@ public class SolicitudService {
 
     @org.springframework.transaction.annotation.Transactional
     public java.util.List<Solicitud> ponerEnConsideracionBatch(java.util.List<Long> ids) {
+        // Validar permisos de resolutor igual que en el flujo individual
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated()) {
+            User currentUser = userRepository.findByEmail(auth.getName()).orElse(null);
+            if (currentUser != null && currentUser.getRole() != null) {
+                String activeRole = com.sgp.backend.security.SecurityUtils.getActiveRole(currentUser);
+                if ("RESOLUTOR".equalsIgnoreCase(activeRole)) {
+                    boolean tieneSubsidio = currentUser.getTiposResolucion() != null && currentUser.getTiposResolucion().stream()
+                            .anyMatch(tr -> tr.getTipo() != null && tr.getTipo().toUpperCase().contains("SUBSIDIO"));
+                    if (!tieneSubsidio) {
+                        throw new org.springframework.web.server.ResponseStatusException(
+                                org.springframework.http.HttpStatus.FORBIDDEN,
+                                "El resolutor no posee la competencia 'SUBSIDIO' necesaria para poner la solicitud en consideración."
+                        );
+                    }
+                }
+            }
+        }
+
+        // Actualizar estado de todo el lote sin exportar 1 por 1 (el controlador exporta el lote completo en una sola operación idempotente)
         java.util.List<Solicitud> result = new java.util.ArrayList<>();
         if (ids != null) {
             for (Long id : ids) {
-                result.add(ponerEnConsideracion(id));
+                Solicitud solicitud = solicitudRepository.findById(id)
+                        .orElseThrow(() -> new RuntimeException("Solicitud no encontrada: #" + id));
+                solicitud.setStatus("consideracion");
+                Solicitud saved = solicitudRepository.save(solicitud);
+                logAssignmentChange(saved, null, "PUESTA EN CONSIDERACIÓN");
+                result.add(saved);
             }
         }
         return result;
