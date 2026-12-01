@@ -612,9 +612,25 @@ export default function ProjectDetailsPage() {
     };
 
     /**
+     * Convierte una ruta interna de adjunto (/api/solicitudes/adjuntos/<ID>/download) o un ID numérico
+     * en la URL completa de descarga del frontend (<origin>/descargar-adjunto/<ID>).
+     */
+    const buildPublicAttachmentUrl = (rawVal) => {
+        if (rawVal === null || rawVal === undefined) return '';
+        const str = String(rawVal).trim();
+        if (!str || str === '-') return '';
+        if (str.startsWith('http://') || str.startsWith('https://')) return str;
+        const match = str.match(/\/api\/solicitudes\/adjuntos\/(\d+)\/download/);
+        const adjId = match ? match[1] : (/^\d+$/.test(str) ? str : null);
+        if (!adjId) return str;
+        return `${window.location.origin}/descargar-adjunto/${adjId}`;
+    };
+
+    /**
      * Construye los objetos planos normalizados para exportación en Excel y CSV (Opción A):
      * recupera directamente los atributos estructurados desde el JSON de cada resolución
-     * (sin parsear por "|") y los despliega como columnas separadas.
+     * (sin parsear por "|"), despliega columnas separadas y genera links completos
+     * descargables para adjuntos de resolución y adjuntos generales (Adjunto 1, Adjunto 2, ...).
      */
     const buildExportRows = (dataToExport) => {
         const baseKeys = new Set([
@@ -623,10 +639,11 @@ export default function ProjectDetailsPage() {
             'Estado', 'Responsable', 'Monto', 'Tipo(s) de Resolución', 'Estado Resolución'
         ]);
 
-        // 1. Parsear detalles JSON una sola vez y recolectar todos los atributos reales del lote
+        // 1. Parsear detalles JSON una sola vez, recolectar atributos y detectar IDs de adjuntos de resolución
         const dynamicAttrNames = [];
         const dynamicAttrSet = new Set();
-        const parsedByRow = dataToExport.map(s => {
+        const dynamicAdjuntoIdsByRow = dataToExport.map(() => new Set());
+        const parsedByRow = dataToExport.map((s, rowIdx) => {
             const assignments = s.resolutorAssignments || [];
             const attrValues = {};
             assignments.forEach(a => {
@@ -643,9 +660,11 @@ export default function ProjectDetailsPage() {
                         if (v === '' || v === null || v === undefined) return;
                         let cleanVal = String(v).trim();
                         if (!cleanVal) return;
-                        // Evitar rutas técnicas crudas de adjuntos
-                        if (cleanVal.startsWith('/api/solicitudes/adjuntos/')) {
-                            cleanVal = parsed[`${k}_filename`] || 'Adjunto';
+                        // Transformar rutas internas de adjuntos en URL completa descargable
+                        const adjMatch = cleanVal.match(/\/api\/solicitudes\/adjuntos\/(\d+)\/download/);
+                        if (adjMatch) {
+                            dynamicAdjuntoIdsByRow[rowIdx].add(Number(adjMatch[1]));
+                            cleanVal = buildPublicAttachmentUrl(cleanVal);
                         }
                         if (!dynamicAttrSet.has(k)) {
                             dynamicAttrSet.add(k);
@@ -658,7 +677,14 @@ export default function ProjectDetailsPage() {
             return attrValues;
         });
 
-        // 2. Armar filas con columnas base + columnas separadas por cada atributo de resolución
+        // 2. Calcular adjuntos generales (excluyendo los que ya están en campos dinámicos de resolución)
+        const generalAdjuntosByRow = dataToExport.map((s, rowIdx) => {
+            const usedIds = dynamicAdjuntoIdsByRow[rowIdx];
+            return (s.adjuntos || []).filter(adj => adj?.id && !usedIds.has(Number(adj.id)));
+        });
+        const maxGeneralAdjuntos = generalAdjuntosByRow.reduce((max, list) => Math.max(max, list.length), 0);
+
+        // 3. Armar filas con columnas base + columnas separadas de resolución + Adjunto 1..N
         return dataToExport.map((s, idx) => {
             const localidad = s.location?.type === 'NEIGHBORHOOD'
                 ? (s.location?.parent?.name || '')
@@ -703,6 +729,13 @@ export default function ProjectDetailsPage() {
                 const colHeader = baseKeys.has(attr) ? `${attr} (Resolución)` : attr;
                 rowObj[colHeader] = attrValues[attr] || '';
             });
+
+            const generalAdj = generalAdjuntosByRow[idx] || [];
+            for (let i = 0; i < maxGeneralAdjuntos; i++) {
+                rowObj[`Adjunto ${i + 1}`] = generalAdj[i]
+                    ? buildPublicAttachmentUrl(generalAdj[i].id)
+                    : '';
+            }
 
             return rowObj;
         });
@@ -757,6 +790,14 @@ export default function ProjectDetailsPage() {
 
             const rowsObj = buildExportRows(dataToExport);
             const worksheet = XLSX.utils.json_to_sheet(rowsObj);
+            // Convertir automáticamente las celdas que contienen una URL única en hipervínculos clicables de Excel
+            Object.keys(worksheet).forEach(cellAddr => {
+                if (cellAddr.startsWith('!')) return;
+                const cell = worksheet[cellAddr];
+                if (cell && typeof cell.v === 'string' && /^https?:\/\/\S+$/.test(cell.v.trim())) {
+                    cell.l = { Target: cell.v.trim(), Tooltip: 'Abrir descarga de adjunto' };
+                }
+            });
             // Ajustar ancho de cada columna según su encabezado y contenido (incluyendo columnas dinámicas de resolución)
             const headers = Object.keys(rowsObj[0]);
             worksheet['!cols'] = headers.map(h => {
