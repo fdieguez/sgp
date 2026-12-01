@@ -100,6 +100,13 @@ test.describe('Pruebas Exhaustivas: Excel Opción A (columnas separadas) y permi
         // Ninguna celda debe exponer rutas internas crudas /api/solicitudes/adjuntos/
         const allValues = rows.flatMap(r => Object.values(r).map(v => String(v)));
         expect(allValues.some(v => v.includes('/api/solicitudes/adjuntos/'))).toBe(false);
+
+        // Verificar que se exportan links reales de descarga (/descargar-adjunto/<ID>) y con hipervínculo clicable en Excel
+        const adjuntoLinks = allValues.filter(v => /\/descargar-adjunto\/\d+/.test(v));
+        expect(adjuntoLinks.length).toBeGreaterThan(0);
+        const clickableCells = Object.keys(ws)
+            .filter(addr => !addr.startsWith('!') && ws[addr]?.l?.Target && /\/descargar-adjunto\/\d+/.test(ws[addr].l.Target));
+        expect(clickableCells.length).toBeGreaterThan(0);
     });
 
     test('Distribuidor: SÍ ve Asignar Responsable en la barra flotante al seleccionar filas', async ({ page }) => {
