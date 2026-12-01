@@ -166,10 +166,61 @@ class SyncServiceExportTest {
 
         assertTrue(ex.getMessage().contains("Formato de planilla incorrecto"));
         assertTrue(ex.getMessage().contains("columna A"));
-        assertTrue(ex.getMessage().contains("A: ID | B: Responsable"));
+        assertTrue(ex.getMessage().contains("A: IDENTIFICADOR | B: RESPONSABLE"));
         // Garantizar que NUNCA se manipulan columnas en Google Sheets
         verify(googleSheetsService, never()).insertColumnAtStart(anyString(), anyString());
         verify(googleSheetsService, never()).deleteColumnAt(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    void mapeoInteligenteReconoceLas29ColumnasExactasDeCopiaDeSubsOds() {
+        List<Object> h1 = List.of(
+                "", "", "", "", "", "", "", "", "", "", "",
+                "PERSONAL", "", "INSTITUCION", "", "", "", "", "",
+                "", "", "", "", "", "", "", "", "", ""
+        );
+        List<Object> h2 = List.of(
+                "IDENTIFICADOR", "RESPONSABLE", "LOCALIDAD", "BARRIO", "ZONA", "COMO LLEGA", "SOLICITANTE",
+                "TIPO DE PEDIDO", "DESCRIPCIÓN DEL PEDIDO", "MONTO EN\nDINERO", "POR DONDE?",
+                "APELLIDO Y NOMBRE", "DNI", "TELEFONO", "COMPAÑIA", "DIRECCION DEL DNI",
+                "CONSTANCIA DE CBU", "FOTO DNI FRENTE", "FOTO DNI ATRAS",
+                "NOMBRE DE LA INSTITUCION", "DIRECCION DE LA INSTITUCION", "LOCALIDAD DE LA INSTITUCION",
+                "NOMBRE RESPONSABLE", "DNI RESPONSABLE 1", "CARGO RESPONSABLE 1",
+                "NOMBRE RESPONSABLE 2", "DNI RESPONSABLE 2", "CARGO RESPONSABLE 2", "NOTA DE PEDIDO"
+        );
+
+        assertDoesNotThrow(() -> syncService.validarCabecerasPlanilla(h1, h2));
+        Map<String, Integer> map = syncService.getColumnMapping(h1, h2);
+
+        assertEquals(0, map.get("id"));
+        assertEquals(1, map.get("responsable"));
+        assertEquals(2, map.get("localidad"));
+        assertEquals(3, map.get("barrio"));
+        assertEquals(4, map.get("zona"));
+        assertEquals(5, map.get("origen"));
+        assertEquals(6, map.get("solicitante_nombre"));
+        assertEquals(7, map.get("tipo_pedido"));
+        assertEquals(8, map.get("descripcion"));
+        assertEquals(9, map.get("monto_solicitado"));
+        assertEquals(10, map.get("por_donde"));
+        assertEquals(11, map.get("pers_nombre"));
+        assertEquals(12, map.get("pers_dni"));
+        assertEquals(13, map.get("pers_telefono"));
+        assertEquals(14, map.get("pers_compania"));
+        assertEquals(15, map.get("pers_direccion"));
+        assertEquals(16, map.get("pers_cbu"));
+        assertEquals(17, map.get("pers_dni_frente"));
+        assertEquals(18, map.get("pers_dni_dorso"));
+        assertEquals(19, map.get("inst_nombre"));
+        assertEquals(20, map.get("inst_direccion"));
+        assertEquals(21, map.get("inst_localidad"));
+        assertEquals(22, map.get("inst_resp1_nombre"));
+        assertEquals(23, map.get("inst_resp1_dni"));
+        assertEquals(24, map.get("inst_resp1_cargo"));
+        assertEquals(25, map.get("inst_resp2_nombre"));
+        assertEquals(26, map.get("inst_resp2_dni"));
+        assertEquals(27, map.get("inst_resp2_cargo"));
+        assertEquals(28, map.get("inst_nota_pedido"));
     }
 
     @Test

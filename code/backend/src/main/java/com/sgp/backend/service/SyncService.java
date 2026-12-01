@@ -523,20 +523,20 @@ public class SyncService {
         if (needsHeader) {
             headers = new java.util.ArrayList<>();
             headers.add(List.of(
-                "ID", "Responsable", "Localidad", "Barrio", "ZONA", "Como llega", "Solicitante", "TIPO DE PEDIDO",
-                "Descripción", "Monto en dinero", "Por dónde?", "OBSERVACIONES",
-                "DATOS PERSONALES", "", "", "", "", "", "", "",
+                "", "", "", "", "", "", "", "", "", "", "",
+                "PERSONAL", "", "", "", "", "", "", "",
                 "INSTITUCION", "", "", "", "", "", "", "", "", ""
             ));
             headers.add(List.of(
-                "", "", "", "", "", "", "", "",
-                "", "", "GM - MC - SENADO", "",
-                "APELLIDO Y NOMBRE", "DNI", "Telefono", "Empresa", "Dirección de DNI", "DNI Frente", "DNI Dorso", "Constancia de CBU",
+                "IDENTIFICADOR", "RESPONSABLE", "LOCALIDAD", "BARRIO", "ZONA", "COMO LLEGA", "SOLICITANTE",
+                "TIPO DE PEDIDO", "DESCRIPCIÓN DEL PEDIDO", "MONTO EN DINERO", "POR DONDE?",
+                "APELLIDO Y NOMBRE", "DNI", "TELEFONO", "COMPAÑIA", "DIRECCION DEL DNI",
+                "CONSTANCIA DE CBU", "FOTO DNI FRENTE", "FOTO DNI ATRAS",
                 "NOMBRE DE LA INSTITUCION", "DIRECCION DE LA INSTITUCION", "LOCALIDAD DE LA INSTITUCION",
-                "Responsable 1: Nombre", "Responsable 1: DNI", "Responsable 1: Cargo",
-                "Responsable 2: Nombre", "Responsable 2: DNI", "Responsable 2: Cargo", "NOTA DE PEDIDO"
+                "NOMBRE RESPONSABLE", "DNI RESPONSABLE 1", "CARGO RESPONSABLE 1",
+                "NOMBRE RESPONSABLE 2", "DNI RESPONSABLE 2", "CARGO RESPONSABLE 2", "NOTA DE PEDIDO"
             ));
-            googleSheetsService.writeSheet(spreadsheetId, "'" + sheetName + "'!A1:AD2", headers);
+            googleSheetsService.writeSheet(spreadsheetId, "'" + sheetName + "'!A1:AC2", headers);
         } else {
             // Validar estrictamente las cabeceras SIN modificar ni mover columnas de la planilla externa
             validarCabecerasPlanilla(headers.get(0), headers.size() > 1 ? headers.get(1) : java.util.Collections.emptyList());
@@ -615,13 +615,13 @@ public class SyncService {
     }
 
     public static final String ORDEN_COLUMNAS_ESPERADO =
-            "A: ID | B: Responsable | C: Localidad | D: Barrio | E: Zona | F: Como llega | G: Solicitante | " +
-            "H: Tipo de pedido | I: Descripción | J: Monto en dinero | K: Por dónde? (GM - MC - SENADO) | " +
-            "L: Observaciones | M: Apellido y Nombre | N: DNI | O: Teléfono | P: Empresa | Q: Dirección de DNI | " +
-            "R: DNI Frente | S: DNI Dorso | T: Constancia de CBU | U: Nombre de la Institución | " +
-            "V: Dirección de la Institución | W: Localidad de la Institución | X: Responsable 1: Nombre | " +
-            "Y: Responsable 1: DNI | Z: Responsable 1: Cargo | AA: Responsable 2: Nombre | " +
-            "AB: Responsable 2: DNI | AC: Responsable 2: Cargo | AD: Nota de pedido";
+            "A: IDENTIFICADOR | B: RESPONSABLE | C: LOCALIDAD | D: BARRIO | E: ZONA | F: COMO LLEGA | " +
+            "G: SOLICITANTE | H: TIPO DE PEDIDO | I: DESCRIPCIÓN DEL PEDIDO | J: MONTO EN DINERO | " +
+            "K: POR DONDE? | L: APELLIDO Y NOMBRE | M: DNI | N: TELEFONO | O: COMPAÑIA | " +
+            "P: DIRECCION DEL DNI | Q: CONSTANCIA DE CBU | R: FOTO DNI FRENTE | S: FOTO DNI ATRAS | " +
+            "T: NOMBRE DE LA INSTITUCION | U: DIRECCION DE LA INSTITUCION | V: LOCALIDAD DE LA INSTITUCION | " +
+            "W: NOMBRE RESPONSABLE | X: DNI RESPONSABLE 1 | Y: CARGO RESPONSABLE 1 | " +
+            "Z: NOMBRE RESPONSABLE 2 | AA: DNI RESPONSABLE 2 | AB: CARGO RESPONSABLE 2 | AC: NOTA DE PEDIDO";
 
     /**
      * Valida en lectura previa que la planilla externa tenga el orden correcto de cabeceras antes de
@@ -1310,7 +1310,23 @@ public class SyncService {
     }
 
     /**
-     * Mapea dinámicamente cada columna de la planilla según sus cabeceras (fila 1 y fila 2).
+     * Evalúa si cualquiera de las dos filas de cabecera contiene todas las palabras clave indicadas.
+     */
+    private boolean headerHasAll(String val1, String val2, String... words) {
+        return containsAll(val1, words) || containsAll(val2, words);
+    }
+
+    private boolean containsAll(String source, String... words) {
+        if (source == null || source.isEmpty()) return false;
+        for (String w : words) {
+            if (!source.contains(w.toLowerCase())) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Mapea dinámicamente cada columna de la planilla según sus cabeceras (fila 1 y fila 2)
+     * mediante coincidencia inteligente por combinación de palabras clave (ej. "direccion" + "dni").
      * Evalúa primero las cabeceras más específicas para evitar cruces entre Responsable territorial
      * y Responsables 1/2 de Institución, y deja sin mapear cualquier columna desconocida.
      */
@@ -1325,50 +1341,61 @@ public class SyncService {
             if (isIdHeader(val1, val2)) {
                 mapping.putIfAbsent("id", j);
             }
-            // Responsables 2 de Institución (evaluar antes que Responsable 1 y Responsable general)
-            else if (containsAny(val1, "responsable 2: nombre", "responsable2: nombre", "nombre responsable 2")
-                    || containsAny(val2, "responsable 2: nombre", "responsable2: nombre", "nombre responsable 2")) {
+            // Responsable 2 de Institución ("responsable" + "2" + nombre/dni/cargo)
+            else if (headerHasAll(val1, val2, "responsable", "2", "nombre")) {
                 mapping.put("inst_resp2_nombre", j);
             }
-            else if (containsAny(val1, "responsable 2: dni", "responsable2: dni", "dni responsable 2")
-                    || containsAny(val2, "responsable 2: dni", "responsable2: dni", "dni responsable 2")) {
+            else if (headerHasAll(val1, val2, "responsable", "2", "dni")) {
                 mapping.put("inst_resp2_dni", j);
             }
-            else if (containsAny(val1, "responsable 2: cargo", "responsable2: cargo", "cargo responsable 2")
-                    || containsAny(val2, "responsable 2: cargo", "responsable2: cargo", "cargo responsable 2")) {
+            else if (headerHasAll(val1, val2, "responsable", "2", "cargo")) {
                 mapping.put("inst_resp2_cargo", j);
             }
-            // Responsable 1 de Institución (evaluar antes que Responsable general)
-            else if (containsAny(val1, "responsable 1: nombre", "responsable1: nombre", "nombre responsable 1", "nombre y cargo responsable")
-                    || containsAny(val2, "responsable 1: nombre", "responsable1: nombre", "nombre responsable 1", "nombre y cargo responsable")
-                    || ("nombre responsable".equals(val2) && j > 5)) {
-                mapping.put("inst_resp1_nombre", j);
-            }
-            else if (containsAny(val1, "responsable 1: dni", "responsable1: dni", "dni responsable 1", "dni responsable")
-                    || containsAny(val2, "responsable 1: dni", "responsable1: dni", "dni responsable 1", "dni responsable")) {
+            // Responsable 1 de Institución ("responsable" + nombre/dni/cargo, sin "2")
+            else if (headerHasAll(val1, val2, "responsable", "dni")) {
                 mapping.put("inst_resp1_dni", j);
             }
-            else if (containsAny(val1, "responsable 1: cargo", "responsable1: cargo", "cargo responsable 1")
-                    || containsAny(val2, "responsable 1: cargo", "responsable1: cargo", "cargo responsable 1")) {
+            else if (headerHasAll(val1, val2, "responsable", "cargo") && !headerHasAll(val1, val2, "nombre")) {
                 mapping.put("inst_resp1_cargo", j);
+            }
+            else if (headerHasAll(val1, val2, "responsable", "nombre") && j > 5) {
+                mapping.put("inst_resp1_nombre", j);
             }
             // Responsable territorial de SGP (coincidencia estricta, nunca pisa con Responsable 1/2)
             else if ("responsable".equals(val1) || "responsable".equals(val2)
-                    || containsAny(val1, "responsable territorial", "responsable sgp")
-                    || containsAny(val2, "responsable territorial", "responsable sgp")) {
+                    || headerHasAll(val1, val2, "responsable", "territorial")
+                    || headerHasAll(val1, val2, "responsable", "sgp")) {
                 mapping.putIfAbsent("responsable", j);
             }
-            // Institución: Nombre, Dirección y Localidad explícitos (prioritarios sobre bloques genéricos)
-            else if (containsAny(val1, "nombre de la institucion", "nombre de institucion", "nombre institucion", "nombre inst")
-                    || containsAny(val2, "nombre de la institucion", "nombre de institucion", "nombre institucion", "nombre inst")) {
+            // Dirección de DNI ("direccion" + "dni" — matchea "DIRECCION DEL DNI", "Dirección de DNI", etc.)
+            else if (headerHasAll(val1, val2, "direccion", "dni")) {
+                mapping.putIfAbsent("pers_direccion", j);
+            }
+            // Fotos de DNI ("dni" + "frente" / "dorso" / "atras" / "reverso")
+            else if (headerHasAll(val1, val2, "dni", "frente")) {
+                mapping.putIfAbsent("pers_dni_frente", j);
+            }
+            else if (headerHasAll(val1, val2, "dni", "dorso")
+                    || headerHasAll(val1, val2, "dni", "atras")
+                    || headerHasAll(val1, val2, "dni", "reverso")) {
+                mapping.putIfAbsent("pers_dni_dorso", j);
+            }
+            // Constancia de CBU (cualquier cabecera con "cbu")
+            else if (containsAny(val1, "cbu") || containsAny(val2, "cbu")) {
+                mapping.putIfAbsent("pers_cbu", j);
+            }
+            // Nota de pedido ("nota" + "pedido")
+            else if (headerHasAll(val1, val2, "nota", "pedido")) {
+                mapping.putIfAbsent("inst_nota_pedido", j);
+            }
+            // Institución: Nombre, Dirección y Localidad por combinación de palabras ("nombre"/"direccion"/"localidad" + "inst")
+            else if (headerHasAll(val1, val2, "nombre", "inst")) {
                 mapping.put("inst_nombre", j);
             }
-            else if (containsAny(val1, "direccion de la institucion", "direccion de institucion", "direccion institucion", "direccion inst")
-                    || containsAny(val2, "direccion de la institucion", "direccion de institucion", "direccion institucion", "direccion inst")) {
+            else if (headerHasAll(val1, val2, "direccion", "inst")) {
                 mapping.put("inst_direccion", j);
             }
-            else if (containsAny(val1, "localidad de la institucion", "localidad de institucion", "localidad institucion", "localidad inst")
-                    || containsAny(val2, "localidad de la institucion", "localidad de institucion", "localidad institucion", "localidad inst")) {
+            else if (headerHasAll(val1, val2, "localidad", "inst")) {
                 mapping.put("inst_localidad", j);
             }
             else if ("localidad".equals(val1) || "localidad".equals(val2)) {
@@ -1390,7 +1417,7 @@ public class SyncService {
             else if ("solicitante".equals(val1) || "solicitante".equals(val2)) {
                 mapping.putIfAbsent("solicitante_nombre", j);
             }
-            else if (containsAny(val1, "tipo de pedido", "tipo_pedido") || containsAny(val2, "tipo de pedido", "tipo_pedido")) {
+            else if (headerHasAll(val1, val2, "tipo", "pedido")) {
                 mapping.putIfAbsent("tipo_pedido", j);
             }
             else if (containsAny(val1, "descripcion", "detalle") || containsAny(val2, "descripcion", "detalle")) {
@@ -1412,38 +1439,23 @@ public class SyncService {
             else if (containsAny(val1, "por donde", "gm - mc") || containsAny(val2, "por donde", "gm - mc")) {
                 mapping.putIfAbsent("por_donde", j);
             }
-            else if ("apellido y nombre".equals(val1) || "apellido y nombre".equals(val2)) {
+            else if (headerHasAll(val1, val2, "apellido", "nombre")) {
                 mapping.putIfAbsent("pers_nombre", j);
             }
             else if ("dni".equals(val1) || "dni".equals(val2)) {
                 mapping.putIfAbsent("pers_dni", j);
             }
-            else if (containsAny(val1, "telefono") || containsAny(val2, "telefono")) {
+            else if (containsAny(val1, "telefono", "celular") || containsAny(val2, "telefono", "celular")) {
                 mapping.putIfAbsent("pers_telefono", j);
             }
             else if (containsAny(val1, "empresa", "compania") || containsAny(val2, "empresa", "compania")) {
                 mapping.putIfAbsent("pers_compania", j);
-            }
-            else if (containsAny(val1, "direccion de dni", "direccion dni") || containsAny(val2, "direccion de dni", "direccion dni")) {
-                mapping.putIfAbsent("pers_direccion", j);
-            }
-            else if (containsAny(val1, "dni frente") || containsAny(val2, "dni frente")) {
-                mapping.putIfAbsent("pers_dni_frente", j);
-            }
-            else if (containsAny(val1, "dni dorso", "dni atras") || containsAny(val2, "dni dorso", "dni atras")) {
-                mapping.putIfAbsent("pers_dni_dorso", j);
-            }
-            else if ("cbu".equals(val1) || "cbu".equals(val2) || containsAny(val1, "constancia de cbu") || containsAny(val2, "constancia de cbu")) {
-                mapping.putIfAbsent("pers_cbu", j);
             }
             else if ("nombre".equals(val2) && j > 14) {
                 mapping.putIfAbsent("inst_nombre", j);
             }
             else if ("direccion".equals(val2) && j > 14) {
                 mapping.putIfAbsent("inst_direccion", j);
-            }
-            else if (containsAny(val1, "nota de pedido", "nota_pedido") || containsAny(val2, "nota de pedido", "nota_pedido")) {
-                mapping.putIfAbsent("inst_nota_pedido", j);
             }
             // Cualquier otra columna desconocida (ej. "Color de pelo") se ignora sin afectar las demás
         }
@@ -1456,7 +1468,11 @@ public class SyncService {
             return "";
         }
         String val = row.get(index).toString().trim().toLowerCase();
-        val = val.replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o").replace("ú", "u");
+        // Normalizar saltos de línea, espacios múltiples, tildes y eñes
+        val = val.replaceAll("\\s+", " ");
+        val = val.replace("á", "a").replace("é", "e").replace("í", "i")
+                 .replace("ó", "o").replace("ú", "u").replace("ü", "u")
+                 .replace("ñ", "n");
         return val;
     }
 
