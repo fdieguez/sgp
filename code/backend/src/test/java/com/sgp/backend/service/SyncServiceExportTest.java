@@ -151,28 +151,35 @@ class SyncServiceExportTest {
     }
 
     @Test
-    void ensureIdColumnFirstInsertaIdEnAYEliminaDuplicadoEnMedio() throws Exception {
-        // Caso real de DESA: Responsable en A, id en J (índice 9)
-        List<List<Object>> cabecerasDesordenadas = List.of(
-                List.of("Responsable", "Localidad", "Barrio", "ZONA", "Como llega", "Solicitante", "TIPO DE PEDIDO", "Descripción", "Monto en dinero", "id"),
-                List.of("", "", "", "", "", "", "", "", "", "")
+    void validarCabecerasRechazaColumnasDesordenadasSinModificarLaPlanilla() throws Exception {
+        // Caso real de DESA desordenada: Responsable en A, id en J (índice 9)
+        List<Object> h1Desordenada = List.of(
+                "Responsable", "Localidad", "Barrio", "ZONA", "Como llega", "Solicitante",
+                "TIPO DE PEDIDO", "Descripción", "Monto en dinero", "id"
         );
-        List<List<Object>> cabecerasNormalizadas = List.of(
-                List.of("ID", "Responsable", "Localidad", "Barrio", "ZONA", "Como llega", "Solicitante", "TIPO DE PEDIDO", "Descripción", "Monto en dinero"),
-                List.of("", "", "", "", "", "", "", "", "", "")
+        List<Object> h2Vacia = List.of("", "", "", "", "", "", "", "", "", "");
+
+        IllegalArgumentException ex = assertThrows(
+                IllegalArgumentException.class,
+                () -> syncService.validarCabecerasPlanilla(h1Desordenada, h2Vacia)
         );
 
-        when(googleSheetsService.readSheet("sheet-real-1", "'DESA'!K3:K"))
-                .thenReturn(List.of(List.of("207"), List.of("249")));
-        when(googleSheetsService.readSheet("sheet-real-1", "'DESA'!A1:AZ2"))
-                .thenReturn(cabecerasNormalizadas);
+        assertTrue(ex.getMessage().contains("Formato de planilla incorrecto"));
+        assertTrue(ex.getMessage().contains("columna A"));
+        assertTrue(ex.getMessage().contains("A: ID | B: Responsable"));
+        // Garantizar que NUNCA se manipulan columnas en Google Sheets
+        verify(googleSheetsService, never()).insertColumnAtStart(anyString(), anyString());
+        verify(googleSheetsService, never()).deleteColumnAt(anyString(), anyString(), anyInt());
+    }
 
-        List<List<Object>> result = syncService.ensureIdColumnFirst("sheet-real-1", "DESA", cabecerasDesordenadas);
+    @Test
+    void validarCabecerasAceptaOrdenOficialConColumnasDesconocidasAlFinal() {
+        List<Object> h1Correcta = List.of(
+                "ID", "Responsable", "Localidad", "Barrio", "ZONA", "Como llega",
+                "Solicitante", "TIPO DE PEDIDO", "Descripción", "Monto en dinero", "Color de pelo"
+        );
+        List<Object> h2Vacia = List.of("", "", "", "", "", "", "", "", "", "", "");
 
-        verify(googleSheetsService).insertColumnAtStart("sheet-real-1", "DESA");
-        verify(googleSheetsService).writeSheet(eq("sheet-real-1"), eq("'DESA'!A1:A2"), anyList());
-        verify(googleSheetsService).writeSheet(eq("sheet-real-1"), eq("'DESA'!A3:A4"), eq(List.of(List.of("207"), List.of("249"))));
-        verify(googleSheetsService).deleteColumnAt("sheet-real-1", "DESA", 10);
-        assertEquals("ID", result.get(0).get(0));
+        assertDoesNotThrow(() -> syncService.validarCabecerasPlanilla(h1Correcta, h2Vacia));
     }
 }
