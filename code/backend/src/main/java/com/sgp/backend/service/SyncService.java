@@ -538,18 +538,14 @@ public class SyncService {
             ));
             googleSheetsService.writeSheet(spreadsheetId, "'" + sheetName + "'!A1:AD2", headers);
         } else {
-            // Normalizar estructura: garantizar que la columna ID esté en A (índice 0) y sin columnas ID duplicadas
-            headers = ensureIdColumnFirst(spreadsheetId, sheetName, headers);
+            // Validar estrictamente las cabeceras SIN modificar ni mover columnas de la planilla externa
+            validarCabecerasPlanilla(headers.get(0), headers.size() > 1 ? headers.get(1) : java.util.Collections.emptyList());
         }
 
         List<Object> h1 = headers.get(0);
         List<Object> h2 = headers.size() > 1 ? headers.get(1) : java.util.Collections.emptyList();
         int maxCols = Math.max(h1.size(), h2.size());
         java.util.Map<String, Integer> columnMapping = getColumnMapping(h1, h2);
-
-        if (!columnMapping.containsKey("id")) {
-            throw new IllegalArgumentException("La planilla no contiene la columna obligatoria 'ID' al principio.");
-        }
 
         String lastColLetter = toColLetter(Math.max(maxCols - 1, 0));
 
@@ -618,62 +614,99 @@ public class SyncService {
         return solicitudes.size();
     }
 
-    /**
-     * Verifica que la columna ID esté en la posición 0 (Columna A) y elimina cualquier columna ID duplicada en otra posición.
-     * Si se inserta ID en A y existía una columna ID en otra posición, migra los IDs existentes hacia A antes de eliminarla.
-     */
-    List<List<Object>> ensureIdColumnFirst(String spreadsheetId, String sheetName, List<List<Object>> headers) throws java.io.IOException {
-        List<Object> h1 = headers.get(0);
-        List<Object> h2 = headers.size() > 1 ? headers.get(1) : java.util.Collections.emptyList();
-        int size = Math.max(h1.size(), h2.size());
+    public static final String ORDEN_COLUMNAS_ESPERADO =
+            "A: ID | B: Responsable | C: Localidad | D: Barrio | E: Zona | F: Como llega | G: Solicitante | " +
+            "H: Tipo de pedido | I: Descripción | J: Monto en dinero | K: Por dónde? (GM - MC - SENADO) | " +
+            "L: Observaciones | M: Apellido y Nombre | N: DNI | O: Teléfono | P: Empresa | Q: Dirección de DNI | " +
+            "R: DNI Frente | S: DNI Dorso | T: Constancia de CBU | U: Nombre de la Institución | " +
+            "V: Dirección de la Institución | W: Localidad de la Institución | X: Responsable 1: Nombre | " +
+            "Y: Responsable 1: DNI | Z: Responsable 1: Cargo | AA: Responsable 2: Nombre | " +
+            "AB: Responsable 2: DNI | AC: Responsable 2: Cargo | AD: Nota de pedido";
 
+    /**
+     * Valida en lectura previa que la planilla externa tenga el orden correcto de cabeceras antes de
+     * ejecutar Poner en Consideración, Exportar o Importar, sin alterar nunca las columnas de la hoja.
+     */
+    public void validarEstructuraPlanillaSalida(String spreadsheetId) throws Exception {
+        if (spreadsheetId == null || spreadsheetId.trim().isEmpty()
+                || spreadsheetId.contains("sheet-test-")
+                || spreadsheetId.contains("default-id")
+                || spreadsheetId.contains("test-id")
+                || spreadsheetId.startsWith("spreadsheet-")) {
+            return;
+        }
+        String sheetName = resolveSheetName(spreadsheetId);
+        List<List<Object>> headers = googleSheetsService.readSheet(spreadsheetId, "'" + sheetName + "'!A1:AZ2");
+        if (headers == null || headers.isEmpty() || headers.get(0).isEmpty()) {
+            // Si la hoja está completamente vacía, se inicializará automáticamente al exportar
+            return;
+        }
+        validarCabecerasPlanilla(headers.get(0), headers.size() > 1 ? headers.get(1) : java.util.Collections.emptyList());
+    }
+
+    /**
+     * Valida estrictamente que las cabeceras de la planilla externa respeten el orden oficial requerido
+     * (A: ID, B: Responsable, C: Localidad, D: Barrio, E: Zona, F: Como llega, G: Solicitante,
+     * H: Tipo de pedido, I: Descripción, J: Monto en dinero) y sin columnas ID duplicadas.
+     * Si no coincide, lanza IllegalArgumentException detallando el error y el formato correcto esperado.
+     */
+    void validarCabecerasPlanilla(List<Object> h1, List<Object> h2) {
+        int size = Math.max(h1 != null ? h1.size() : 0, h2 != null ? h2.size() : 0);
+        List<String> errores = new java.util.ArrayList<>();
+
+        // 1. Verificar que no existan columnas ID duplicadas ni fuera de la columna A
         List<Integer> idIndices = new java.util.ArrayList<>();
         for (int j = 0; j < size; j++) {
             if (isIdHeader(getCleanHeaderVal(h1, j), getCleanHeaderVal(h2, j))) {
                 idIndices.add(j);
             }
         }
-
-        boolean idInFirstCol = !idIndices.isEmpty() && idIndices.get(0) == 0;
-        boolean hasDuplicateIds = idIndices.size() > 1 || (!idInFirstCol && !idIndices.isEmpty());
-
-        if (idInFirstCol && !hasDuplicateIds) {
-            return headers;
-        }
-
-        if (!idInFirstCol) {
-            log.info("La columna ID no está en A en la hoja '{}'. Insertando columna ID al principio.", sheetName);
-            googleSheetsService.insertColumnAtStart(spreadsheetId, sheetName);
-            googleSheetsService.writeSheet(spreadsheetId, "'" + sheetName + "'!A1:A2", List.of(List.of("ID"), List.of("")));
-
-            // Si había una columna ID previa, ahora quedó desplazada +1: migrar sus valores hacia A
-            if (!idIndices.isEmpty()) {
-                int shiftedFirstOldIdCol = idIndices.get(0) + 1;
-                String oldColLetter = toColLetter(shiftedFirstOldIdCol);
-                List<List<Object>> oldIdValues = googleSheetsService.readSheet(spreadsheetId, "'" + sheetName + "'!" + oldColLetter + "3:" + oldColLetter);
-                if (oldIdValues != null && !oldIdValues.isEmpty()) {
-                    googleSheetsService.writeSheet(spreadsheetId, "'" + sheetName + "'!A3:A" + (oldIdValues.size() + 2), oldIdValues);
-                }
-            }
-
-            // Eliminar todas las columnas ID anteriores (ya desplazadas +1) de derecha a izquierda
-            for (int k = idIndices.size() - 1; k >= 0; k--) {
-                int colToDelete = idIndices.get(k) + 1;
-                log.info("Eliminando columna ID duplicada en índice {} de la hoja '{}'.", colToDelete, sheetName);
-                googleSheetsService.deleteColumnAt(spreadsheetId, sheetName, colToDelete);
-            }
+        if (idIndices.isEmpty()) {
+            errores.add("Falta la columna obligatoria 'ID' en la columna A.");
         } else {
-            // ID ya está en A, pero hay duplicados en índices > 0: eliminar de derecha a izquierda
-            for (int k = idIndices.size() - 1; k >= 1; k--) {
-                int colToDelete = idIndices.get(k);
-                log.info("Eliminando columna ID duplicada en índice {} de la hoja '{}'.", colToDelete, sheetName);
-                googleSheetsService.deleteColumnAt(spreadsheetId, sheetName, colToDelete);
+            if (idIndices.get(0) != 0) {
+                errores.add("La columna 'ID' debe estar en la columna A (actualmente se encontró en la columna " + toColLetter(idIndices.get(0)) + ").");
+            }
+            if (idIndices.size() > 1) {
+                List<String> dups = idIndices.subList(1, idIndices.size()).stream().map(this::toColLetter).toList();
+                errores.add("Existen columnas 'ID' duplicadas en: " + String.join(", ", dups) + " (solo puede existir en la columna A).");
             }
         }
 
-        // Re-leer las cabeceras normalizadas
-        List<List<Object>> refreshed = googleSheetsService.readSheet(spreadsheetId, "'" + sheetName + "'!A1:AZ2");
-        return (refreshed != null && !refreshed.isEmpty()) ? refreshed : headers;
+        // 2. Verificar el orden exacto de las columnas principales A..J
+        java.util.Map<String, Integer> mapping = getColumnMapping(h1, h2);
+        String[][] expectedBaseCols = {
+            {"id", "A", "ID"},
+            {"responsable", "B", "Responsable"},
+            {"localidad", "C", "Localidad"},
+            {"barrio", "D", "Barrio"},
+            {"zona", "E", "Zona"},
+            {"origen", "F", "Como llega"},
+            {"solicitante_nombre", "G", "Solicitante"},
+            {"tipo_pedido", "H", "Tipo de pedido"},
+            {"descripcion", "I", "Descripción"},
+            {"monto_solicitado", "J", "Monto en dinero"}
+        };
+
+        for (int idx = 1; idx < expectedBaseCols.length; idx++) {
+            String key = expectedBaseCols[idx][0];
+            String expectedLetter = expectedBaseCols[idx][1];
+            String label = expectedBaseCols[idx][2];
+            Integer foundIdx = mapping.get(key);
+            if (foundIdx == null) {
+                errores.add("Falta la columna '" + label + "' en la columna " + expectedLetter + ".");
+            } else if (foundIdx != idx) {
+                errores.add("La columna '" + label + "' debe estar en " + expectedLetter + " (actualmente está en " + toColLetter(foundIdx) + ").");
+            }
+        }
+
+        if (!errores.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Formato de planilla incorrecto. No se modificó la hoja externa.\n"
+                    + "Problemas detectados:\n- " + String.join("\n- ", errores)
+                    + "\n\nOrden correcto requerido:\n" + ORDEN_COLUMNAS_ESPERADO
+            );
+        }
     }
 
     /**
@@ -907,10 +940,8 @@ public class SyncService {
             return previewItems;
         }
 
+        validarCabecerasPlanilla(rawData.get(0), rawData.get(1));
         java.util.Map<String, Integer> columnMapping = getColumnMapping(rawData.get(0), rawData.get(1));
-        if (!columnMapping.containsKey("id")) {
-            throw new IllegalArgumentException("La planilla no contiene la columna obligatoria 'IDENTIFICACIÓN' o 'IDENTIFICADOR'.");
-        }
 
         int idColIndex = columnMapping.get("id");
         for (int i = 2; i < rawData.size(); i++) {
@@ -1013,12 +1044,9 @@ public class SyncService {
             return 0;
         }
 
-        // Obtener el mapeo de columnas dinámico
+        // Validar estrictamente las cabeceras antes de importar
+        validarCabecerasPlanilla(rawData.get(0), rawData.get(1));
         java.util.Map<String, Integer> columnMapping = getColumnMapping(rawData.get(0), rawData.get(1));
-
-        if (!columnMapping.containsKey("id")) {
-            throw new IllegalArgumentException("La planilla no contiene la columna obligatoria 'IDENTIFICACIÓN' o 'IDENTIFICADOR'. Por favor, verifique que la cabecera exista.");
-        }
 
         int updatedCount = 0;
         

@@ -59,6 +59,12 @@ public class PlanillaSalidaSyncController {
                     "message", "Sincronización de exportación finalizada. " + count + " solicitudes exportadas a la planilla de salida.",
                     "count", count
             ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "code", "INVALID_SHEET_FORMAT",
+                    "error", e.getMessage()
+            ));
         } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
             System.err.println("⚠️ Google Sheets API response en exportación (" + e.getStatusCode() + "): " + e.getMessage());
             return ResponseEntity.ok(Map.of(
@@ -109,6 +115,12 @@ public class PlanillaSalidaSyncController {
                     "success", true,
                     "items", items,
                     "total", items.size()
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "code", "INVALID_SHEET_FORMAT",
+                    "error", e.getMessage()
             ));
         } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
             System.err.println("⚠️ Google Sheets API response en preview de importación (" + e.getStatusCode() + "): " + e.getMessage());
@@ -164,6 +176,12 @@ public class PlanillaSalidaSyncController {
                     "success", true,
                     "message", "Sincronización de importación finalizada. " + count + " registros actualizados desde la planilla de salida.",
                     "count", count
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "code", "INVALID_SHEET_FORMAT",
+                    "error", e.getMessage()
             ));
         } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
             System.err.println("⚠️ Google Sheets API response en importación (" + e.getStatusCode() + "): " + e.getMessage());

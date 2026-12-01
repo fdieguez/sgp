@@ -167,33 +167,54 @@ public class SolicitudController {
     }
 
     @PostMapping("/consideracion/batch")
-    public ResponseEntity<java.util.List<Solicitud>> ponerEnConsideracionBatch(@RequestBody java.util.Map<String, java.util.List<Long>> payload) {
+    public ResponseEntity<?> ponerEnConsideracionBatch(@RequestBody java.util.Map<String, java.util.List<Long>> payload) {
         java.util.List<Long> ids = payload.get("ids");
         if (ids == null || ids.isEmpty()) {
             return ResponseEntity.badRequest().build();
         }
-        
+
+        // 1. Resolver planilla de salida y validar estructura ANTES de cambiar estados
+        String spreadsheetId = sheetsConfigRepository.findAll().stream()
+                .filter(c -> c.getSheetName() != null && !c.getSheetName().toUpperCase().contains("AGENDA")
+                        && c.getSpreadsheetId() != null && !c.getSpreadsheetId().trim().isEmpty())
+                .map(com.sgp.backend.entity.SheetsConfig::getSpreadsheetId)
+                .findFirst()
+                .orElse(null);
+
+        if (spreadsheetId != null) {
+            try {
+                syncService.validarEstructuraPlanillaSalida(spreadsheetId);
+            } catch (IllegalArgumentException e) {
+                return ResponseEntity.badRequest().body(java.util.Map.of(
+                        "success", false,
+                        "code", "INVALID_SHEET_FORMAT",
+                        "error", e.getMessage()
+                ));
+            } catch (Exception e) {
+                System.err.println("⚠️ Advertencia de conectividad al validar planilla externa: " + e.getMessage());
+            }
+        }
+
+        // 2. Cambiar estado a 'consideracion' y exportar el lote
         java.util.List<Solicitud> savedList = solicitudService.ponerEnConsideracionBatch(ids);
 
         try {
             if (!savedList.isEmpty()) {
                 Solicitud first = savedList.get(0);
-                String spreadsheetId = null;
-                if (first.getSheetsConfig() != null && first.getSheetsConfig().getSpreadsheetId() != null) {
-                    spreadsheetId = first.getSheetsConfig().getSpreadsheetId();
-                } else {
-                    var configOpt = sheetsConfigRepository.findAll().stream()
-                            .filter(c -> c.getSheetName() != null && !c.getSheetName().toUpperCase().contains("AGENDA"))
-                            .findFirst();
-                    if (configOpt.isPresent()) {
-                        spreadsheetId = configOpt.get().getSpreadsheetId();
-                    }
-                }
+                String targetSheetId = (first.getSheetsConfig() != null && first.getSheetsConfig().getSpreadsheetId() != null)
+                        ? first.getSheetsConfig().getSpreadsheetId()
+                        : spreadsheetId;
 
-                if (spreadsheetId != null) {
-                    syncService.exportarPlanillaSalida(spreadsheetId, ids);
+                if (targetSheetId != null) {
+                    syncService.exportarPlanillaSalida(targetSheetId, ids);
                 }
             }
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(java.util.Map.of(
+                    "success", false,
+                    "code", "INVALID_SHEET_FORMAT",
+                    "error", e.getMessage()
+            ));
         } catch (Exception e) {
             System.err.println("⚠️ Error al exportar automáticamente el lote de solicitudes a Google Sheets: " + e.getMessage() + ". Continuando transicion de estado local.");
         }

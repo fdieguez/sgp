@@ -164,6 +164,7 @@ export default function ProjectDetailsPage() {
     });
     const [responsablesList, setResponsablesList] = useState([]);
     const [locationsList, setLocationsList] = useState([]);
+    const [sheetFormatError, setSheetFormatError] = useState(null);
     const [stats, setStats] = useState({
         pendiente: 0,
         enProceso: 0,
@@ -209,6 +210,20 @@ export default function ProjectDetailsPage() {
         return { assignmentSubsidio, subsidioMap, tipoPedido: tipoPedido || '-' };
     };
 
+    /**
+     * Muestra un modal detallado cuando la planilla externa de Google Sheets no cumple
+     * con el orden de columnas esperado, o un toast estándar para otros errores.
+     */
+    const handlePlanillaApiError = (err, fallbackMsg) => {
+        const data = err?.response?.data;
+        const msg = data?.error || fallbackMsg;
+        if (data?.code === 'INVALID_SHEET_FORMAT' || (typeof msg === 'string' && msg.includes('Formato de planilla incorrecto'))) {
+            setSheetFormatError(msg);
+        } else {
+            toast.error(msg);
+        }
+    };
+
     // Previsualiza las solicitudes a importar desde la planilla externa antes de confirmar
     const handleRequestImportPreview = async (ids = null) => {
         setLoading(true);
@@ -225,7 +240,7 @@ export default function ProjectDetailsPage() {
             });
         } catch (err) {
             console.error("Error al previsualizar importación desde planilla:", err);
-            toast.error(err.response?.data?.error || "Error al leer la planilla externa para previsualizar.");
+            handlePlanillaApiError(err, "Error al leer la planilla externa para previsualizar.");
         } finally {
             setLoading(false);
         }
@@ -247,7 +262,7 @@ export default function ProjectDetailsPage() {
             fetchData();
         } catch (err) {
             console.error("Error al importar desde planilla:", err);
-            toast.error(err.response?.data?.error || "Error al importar desde la planilla externa.");
+            handlePlanillaApiError(err, "Error al importar desde la planilla externa.");
         } finally {
             setLoading(false);
         }
@@ -270,7 +285,7 @@ export default function ProjectDetailsPage() {
             fetchData();
         } catch (err) {
             console.error("Error al exportar solicitudes sin cambio de estado:", err);
-            toast.error(err.response?.data?.error || "Error al exportar a la planilla externa.");
+            handlePlanillaApiError(err, "Error al exportar a la planilla externa.");
         } finally {
             setLoading(false);
         }
@@ -291,7 +306,7 @@ export default function ProjectDetailsPage() {
             fetchData();
         } catch (err) {
             console.error("Error al poner en consideración y exportar:", err);
-            toast.error(err.response?.data?.error || "Error al poner en consideración y exportar.");
+            handlePlanillaApiError(err, "Error al poner en consideración y exportar.");
         } finally {
             setLoading(false);
         }
@@ -305,7 +320,7 @@ export default function ProjectDetailsPage() {
             fetchData();
         } catch (err) {
             console.error("Error al exportar a planilla:", err);
-            toast.error(err.response?.data?.error || "Error al exportar a la planilla externa.");
+            handlePlanillaApiError(err, "Error al exportar a la planilla externa.");
         } finally {
             setLoading(false);
         }
@@ -2061,6 +2076,48 @@ export default function ProjectDetailsPage() {
                                 className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold transition-colors"
                             >
                                 Confirmar Importación ({importPreviewModal.items.length})
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal de error de formato de columnas en Planilla Externa (Google Sheets) */}
+            {sheetFormatError && (
+                <div
+                    data-testid="modal-error-formato-planilla"
+                    className="fixed inset-0 z-[120] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+                >
+                    <div className="bg-gray-800 border border-red-500/60 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden">
+                        <div className="px-6 py-4 bg-red-950/50 border-b border-red-800/60 flex items-center justify-between">
+                            <h3 className="text-base font-bold text-red-300 flex items-center gap-2">
+                                <Database className="h-5 w-5 text-red-400" />
+                                Orden de columnas incorrecto en la planilla externa
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setSheetFormatError(null)}
+                                className="text-gray-400 hover:text-white transition-colors"
+                            >
+                                <X className="h-5 w-5" />
+                            </button>
+                        </div>
+                        <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto custom-scrollbar">
+                            <p className="text-xs text-gray-300">
+                                Para proteger tus datos, el sistema <strong>no modificó las columnas</strong> de la planilla de Google Sheets. Acomodá los encabezados en la hoja con el orden indicado y volvé a intentar:
+                            </p>
+                            <pre className="whitespace-pre-wrap text-xs bg-gray-900/90 border border-gray-700 rounded-xl p-4 text-gray-200 font-mono leading-relaxed">
+                                {sheetFormatError}
+                            </pre>
+                        </div>
+                        <div className="px-6 py-4 bg-gray-900/60 border-t border-gray-700 flex justify-end">
+                            <button
+                                type="button"
+                                data-testid="btn-cerrar-error-formato"
+                                onClick={() => setSheetFormatError(null)}
+                                className="px-5 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition-colors"
+                            >
+                                Entendido
                             </button>
                         </div>
                     </div>
