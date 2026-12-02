@@ -16,9 +16,10 @@ import DescargarAdjunto from './pages/DescargarAdjunto';
 import ResolutorSettingsPage from './pages/ResolutorSettingsPage';
 import UserPreferencesPage from './pages/UserPreferencesPage';
 import SelectRolPage from './pages/SelectRolPage';
+import LectorPortalPage from './pages/LectorPortalPage';
 import { Toaster } from 'react-hot-toast';
 
-function ProtectedRoute({ children, adminOnly = false }) {
+function ProtectedRoute({ children, adminOnly = false, allowLector = false }) {
   const { isAuthenticated, loading, user, activeRole, activeTipoResolucion, allRoles } = useAuth();
 
   if (loading) {
@@ -42,6 +43,12 @@ function ProtectedRoute({ children, adminOnly = false }) {
     return <Navigate to="/select-rol" replace />;
   }
 
+  // El rol LECTOR solo puede acceder a su portal de documentos y a enlaces directos de descarga
+  const isLector = activeRole?.toUpperCase() === 'LECTOR' || user?.role?.trim().toUpperCase() === 'LECTOR';
+  if (isLector && !allowLector) {
+    return <Navigate to="/lector" replace />;
+  }
+
   if (adminOnly && user?.role !== 'ADMINISTRADOR') {
     return <div className="p-4 text-red-600 bg-gray-950 min-h-screen">Acceso denegado. Se requieren permisos de administrador.</div>;
   }
@@ -54,11 +61,13 @@ function ProtectedRoute({ children, adminOnly = false }) {
  * al hacer clic en una notificación desde cualquier pantalla de la aplicación.
  */
 function GlobalNotificationModalHost() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user, activeRole } = useAuth();
+  const isLector = activeRole?.toUpperCase() === 'LECTOR' || user?.role?.trim().toUpperCase() === 'LECTOR';
   const [solicitud, setSolicitud] = useState(null);
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
+    if (isLector) return;
     const handleOpenFromNotification = async (event) => {
       const solicitudId = event.detail?.solicitudId;
       if (!solicitudId || !isAuthenticated) return;
@@ -75,9 +84,9 @@ function GlobalNotificationModalHost() {
 
     window.addEventListener('sgp:open-solicitud-notificacion', handleOpenFromNotification);
     return () => window.removeEventListener('sgp:open-solicitud-notificacion', handleOpenFromNotification);
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isLector]);
 
-  if (!isAuthenticated || !isOpen || !solicitud) return null;
+  if (!isAuthenticated || isLector || !isOpen || !solicitud) return null;
 
   return (
     <SolicitudModal
@@ -105,6 +114,11 @@ function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/select-rol" element={<SelectRolPage />} />
             <Route path="/descargar-adjunto/:adjuntoId" element={<DescargarAdjunto />} />
+            <Route path="/lector" element={
+              <ProtectedRoute allowLector={true}>
+                <LectorPortalPage />
+              </ProtectedRoute>
+            } />
 
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
 

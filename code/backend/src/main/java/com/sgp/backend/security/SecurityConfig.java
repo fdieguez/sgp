@@ -58,6 +58,22 @@ public class SecurityConfig {
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/planilla-salida/**"))
                                                 .hasAnyRole("ADMINISTRADOR", "RESOLUTOR");
 
+                                        // Endpoints de visualización y descarga de documentos adjuntos (incluye rol LECTOR)
+                                        auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/adjuntos/*/view", "GET"))
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "LECTOR", "OPERADOR", "AUDITOR");
+                                        auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/adjuntos/*/download", "GET"))
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "LECTOR", "OPERADOR", "AUDITOR");
+                                        auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/*/adjuntos", "GET"))
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "LECTOR", "OPERADOR", "AUDITOR");
+
+                                        // Restricción de solicitudes, proyectos y notificaciones: excluye explícitamente al rol LECTOR
+                                        auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/**"))
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "OPERADOR", "AUDITOR");
+                                        auth.requestMatchers(new AntPathRequestMatcher("/api/projects/**"))
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "OPERADOR", "AUDITOR");
+                                        auth.requestMatchers(new AntPathRequestMatcher("/api/notifications/**"))
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "OPERADOR", "AUDITOR");
+
                                         // Endpoints Administrativos y de Configuración
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/admin/**")).hasRole("ADMINISTRADOR");
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/sync/**")).hasRole("ADMINISTRADOR");

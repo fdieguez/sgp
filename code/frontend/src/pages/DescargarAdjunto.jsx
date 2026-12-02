@@ -127,10 +127,10 @@ export default function DescargarAdjunto() {
 
                 <div className="pt-4 border-t border-gray-700/50">
                     <button
-                        onClick={() => navigate('/dashboard')}
+                        onClick={() => navigate(user?.role?.trim().toUpperCase() === 'LECTOR' ? '/lector' : '/dashboard')}
                         className="text-xs text-gray-500 hover:text-white flex items-center gap-2 mx-auto transition-colors"
                     >
-                        <ArrowLeft className="h-3 w-3" /> Ir al Panel Principal
+                        <ArrowLeft className="h-3 w-3" /> {user?.role?.trim().toUpperCase() === 'LECTOR' ? 'Ir al Portal de Documentos' : 'Ir al Panel Principal'}
                     </button>
                 </div>
             </div>

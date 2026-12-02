@@ -28,6 +28,8 @@ export default function LoginPage() {
             const loggedInUser = await login(cleanEmail, cleanPassword);
             if (redirectTo) {
                 navigate(redirectTo);
+            } else if (loggedInUser && loggedInUser.role?.trim().toUpperCase() === 'LECTOR') {
+                navigate('/lector');
             } else if (loggedInUser && (loggedInUser.role === 'ADMINISTRADOR' || loggedInUser.role === 'AUDITOR')) {
                 navigate('/dashboard');
             } else {
