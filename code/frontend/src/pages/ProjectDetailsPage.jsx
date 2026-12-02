@@ -46,6 +46,7 @@ import SolicitudModal from '../components/SolicitudModal';
 import AsociarPlanillaModal from '../components/AsociarPlanillaModal';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Navbar from '../components/Navbar';
+import { normalizeArgentinaPhone } from '../utils/phoneUtils';
 import toast from 'react-hot-toast';
 
 // --- Funciones de ayuda ---
@@ -680,6 +681,8 @@ export default function ProjectDetailsPage() {
                         if (adjMatch) {
                             dynamicAdjuntoIdsByRow[rowIdx].add(Number(adjMatch[1]));
                             cleanVal = buildPublicAttachmentUrl(cleanVal);
+                        } else if (k.toLowerCase().includes('teléfono') || k.toLowerCase().includes('telefono')) {
+                            cleanVal = normalizeArgentinaPhone(cleanVal);
                         }
                         if (!dynamicAttrSet.has(k)) {
                             dynamicAttrSet.add(k);
@@ -726,7 +729,7 @@ export default function ProjectDetailsPage() {
                 'Origen': s.origin || '',
                 'Beneficiario': s.person?.name || '',
                 'DNI': s.person?.dni || '',
-                'Teléfono': s.person?.phone || '',
+                'Teléfono': normalizeArgentinaPhone(s.person?.phone || ''),
                 'Localidad': localidad,
                 'Barrio': barrio,
                 'Dirección': s.direccion || '',
