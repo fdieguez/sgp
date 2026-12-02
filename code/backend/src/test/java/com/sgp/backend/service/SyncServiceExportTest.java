@@ -256,6 +256,16 @@ class SyncServiceExportTest {
     }
 
     @Test
+    void normalizeArgentinaPhoneQuitaMas54GuionesCeroYQuince() {
+        assertEquals("3425415619", syncService.normalizeArgentinaPhone("+54 9 342 541-5619"));
+        assertEquals("3425415619", syncService.normalizeArgentinaPhone("+54 342 541-5619"));
+        assertEquals("3425415619", syncService.normalizeArgentinaPhone("0342 15 541-5619"));
+        assertEquals("3425415619", syncService.normalizeArgentinaPhone("3425 41-5619"));
+        assertEquals("1155551234", syncService.normalizeArgentinaPhone("+54 9 11 5555-1234"));
+        assertEquals("3404412345", syncService.normalizeArgentinaPhone("03404 15 41-2345"));
+    }
+
+    @Test
     void validarCabecerasAceptaOrdenOficialConColumnasDesconocidasAlFinal() {
         List<Object> h1Correcta = List.of(
                 "ID", "Responsable", "Localidad", "Barrio", "ZONA", "Como llega",

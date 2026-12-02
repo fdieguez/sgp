@@ -789,6 +789,7 @@ public class SyncService {
         if (persTelefono.isEmpty() && s.getPerson() != null && s.getPerson().getPhone() != null) {
             persTelefono = s.getPerson().getPhone();
         }
+        persTelefono = normalizeArgentinaPhone(persTelefono);
         String persCompania = getFieldValue(detalleMap, "Compañía");
 
         // Datos de institución con fallback
@@ -869,6 +870,36 @@ public class SyncService {
             }
         }
         return s.getAmount() != null ? s.getAmount() : java.math.BigDecimal.ZERO;
+    }
+
+    /**
+     * Normaliza un teléfono argentino eliminando +54, 9, 0 inicial, 15 intermedio, espacios y guiones.
+     */
+    String normalizeArgentinaPhone(String raw) {
+        if (raw == null) return "";
+        String digits = raw.replaceAll("\\D", "");
+        if (digits.isEmpty()) return "";
+        if (digits.startsWith("549") && digits.length() >= 13) {
+            digits = digits.substring(3);
+        } else if (digits.startsWith("54") && digits.length() >= 12) {
+            digits = digits.substring(2);
+        }
+        if (digits.startsWith("9") && digits.length() == 11) {
+            digits = digits.substring(1);
+        }
+        if (digits.startsWith("0") && digits.length() >= 11) {
+            digits = digits.substring(1);
+        }
+        if (digits.length() == 12) {
+            if (digits.startsWith("1115")) {
+                digits = "11" + digits.substring(4);
+            } else if ("15".equals(digits.substring(3, 5))) {
+                digits = digits.substring(0, 3) + digits.substring(5);
+            } else if ("15".equals(digits.substring(4, 6))) {
+                digits = digits.substring(0, 4) + digits.substring(6);
+            }
+        }
+        return digits;
     }
 
     private String formatUserName(com.sgp.backend.entity.User user) {

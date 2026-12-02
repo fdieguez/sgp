@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
 import TicketSeguimiento from './TicketSeguimiento';
 import PersonAutocomplete from './PersonAutocomplete';
+import { maskArgentinaPhoneInput, normalizeArgentinaPhone } from '../utils/phoneUtils';
 
 // Función de ayuda para formatear cualquier tipo de fecha a "yyyy-MM-dd" de forma segura
 const formatDateISO = (dateVal) => {
@@ -774,6 +775,13 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
             toast.error("El teléfono del beneficiario/solicitante es obligatorio.");
             return;
         }
+        if (canEditInitialData) {
+            const cleanPhone = normalizeArgentinaPhone(formData.person.phone);
+            if (cleanPhone.length !== 10) {
+                toast.error("El teléfono debe tener 10 dígitos sin +54, 0 ni 15 (ej: 3425415619).");
+                return;
+            }
+        }
         if (!formData.person || !formData.person.type || !formData.person.type.trim()) {
             toast.error("El tipo de solicitante es obligatorio.");
             return;
@@ -1526,13 +1534,19 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                 />
                             </div>
                             <div>
-                                <label className="block text-sm text-gray-500 mb-1">Teléfono</label>
+                                <label className="block text-sm text-gray-500 mb-1">
+                                    Teléfono <span className="text-[11px] text-gray-400 font-normal">(10 dígitos, sin +54)</span>
+                                </label>
                                 <input
-                                    type="text"
+                                    type="tel"
+                                    inputMode="numeric"
+                                    data-testid="solicitud-phone-input"
+                                    placeholder="Ej: 3425415619"
                                     disabled={!canEditInitialData || isReadOnly}
                                     className="w-full bg-gray-800 border border-gray-600 rounded-lg px-3 py-2 text-white disabled:opacity-50"
                                     value={formData.person.phone}
-                                    onChange={(e) => setFormData({ ...formData, person: { ...formData.person, phone: e.target.value } })}
+                                    onChange={(e) => setFormData({ ...formData, person: { ...formData.person, phone: maskArgentinaPhoneInput(e.target.value) } })}
+                                    onBlur={(e) => setFormData({ ...formData, person: { ...formData.person, phone: normalizeArgentinaPhone(e.target.value).slice(0, 10) } })}
                                 />
                             </div>
                             <div>
@@ -2460,12 +2474,15 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                                                             );
                                                                         }
 
+                                                                        const esCampoTelefono = nombreCampoNorm.includes('teléfono') || nombreCampoNorm.includes('telefono');
                                                                         return (
                                                                             <input
-                                                                                type={campo.tipoDato === 'DATE' || campo.nombre === 'Día' ? 'date' : (campo.tipoDato === 'TIME' || campo.nombre === 'Hora' ? 'time' : (campo.tipoDato === 'NUMBER' ? 'number' : 'text'))}
+                                                                                type={esCampoTelefono ? 'tel' : (campo.tipoDato === 'DATE' || campo.nombre === 'Día' ? 'date' : (campo.tipoDato === 'TIME' || campo.nombre === 'Hora' ? 'time' : (campo.tipoDato === 'NUMBER' ? 'number' : 'text')))}
+                                                                                inputMode={esCampoTelefono ? 'numeric' : undefined}
+                                                                                placeholder={esCampoTelefono ? 'Ej: 3425415619 (sin +54)' : undefined}
                                                                                 value={currentData[campo.nombre] !== undefined ? currentData[campo.nombre] : (campo.nombre === 'DNI' ? (formData.person?.dni || '') : '')}
                                                                                 onChange={e => {
-                                                                                    const val = e.target.value;
+                                                                                    const val = esCampoTelefono ? maskArgentinaPhoneInput(e.target.value) : e.target.value;
                                                                                     const newAssignments = [...formData.assignments];
                                                                                     newAssignments[index].detalle = { ...currentData, [campo.nombre]: val };
                                                                                     if ((campo.nombre === 'DNI' || campo.nombre.includes('DNI')) && val) {
