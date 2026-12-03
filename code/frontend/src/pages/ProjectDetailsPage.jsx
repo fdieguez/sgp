@@ -29,7 +29,9 @@ import {
     Download,
     FileSpreadsheet,
     FileText,
-    UserCheck
+    UserCheck,
+    Hash,
+    Loader2
 } from 'lucide-react';
 import {
     BarChart,
@@ -120,6 +122,7 @@ export default function ProjectDetailsPage() {
     const [solicitudes, setSolicitudes] = useState([]);
     const [config, setConfig] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [initialLoading, setInitialLoading] = useState(true);
     const [error, setError] = useState(null);
 
     // Estados de modales
@@ -149,14 +152,18 @@ export default function ProjectDetailsPage() {
         }
     }, [searchParams]);
 
-    // Estados de la interfaz
+    // Estados de la interfaz (borrador vs. aplicados para evitar búsquedas anticipadas y pérdida de foco)
     const [searchTerm, setSearchTerm] = useState('');
+    const [appliedSearchTerm, setAppliedSearchTerm] = useState('');
+    const [orderIdsInput, setOrderIdsInput] = useState('');
+    const [appliedOrderIds, setAppliedOrderIds] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [totalElements, setTotalElements] = useState(0);
     const [sortConfig, setSortConfig] = useState({ key: 'id', direction: 'desc' });
     const [localSortConfig, setLocalSortConfig] = useState({ key: null, direction: 'asc' });
     const [visColumn, setVisColumn] = useState('status'); // Gráfico por defecto por estado
+    const [draftFilters, setDraftFilters] = useState({});
     const [filters, setFilters] = useState({});
     const [showFilters, setShowFilters] = useState(false);
     const [rowsPerPage, setRowsPerPage] = useState(() => {
@@ -397,7 +404,7 @@ export default function ProjectDetailsPage() {
         } else if (isResolutorSubsidio) {
             fetchConfigForSubsidios();
         }
-    }, [configId, user?.id, user?.role, isResolutorSubsidio, filters, searchTerm, currentPage, sortConfig, rowsPerPage]);
+    }, [configId, user?.id, user?.role, isResolutorSubsidio, filters, appliedSearchTerm, appliedOrderIds, currentPage, sortConfig, rowsPerPage]);
 
     const fetchConfig = async () => {
         if (!configId) return;
@@ -431,7 +438,8 @@ export default function ProjectDetailsPage() {
         try {
             const params = {
                 status: filters.status || null,
-                search: searchTerm || null,
+                search: appliedSearchTerm || null,
+                orderIds: appliedOrderIds || null,
                 origin: filters.origin || null,
                 tipoPedido: filters.tipoPedido || null,
                 responsableId: filters.responsableId || null,
@@ -468,7 +476,8 @@ export default function ProjectDetailsPage() {
             const endpointStats = configId ? `/api/solicitudes/config/${configId}/stats` : `/api/solicitudes/stats`;
 
             const statsParams = {
-                search: searchTerm || null,
+                search: appliedSearchTerm || null,
+                orderIds: appliedOrderIds || null,
                 origin: filters.origin || null,
                 tipoPedido: filters.tipoPedido || null,
                 responsableId: filters.responsableId || null,
@@ -491,7 +500,68 @@ export default function ProjectDetailsPage() {
             setError("Error cargando las solicitudes.");
         } finally {
             setLoading(false);
+            setInitialLoading(false);
         }
+    };
+
+    // Cantidad de IDs de orden válidos detectados en el campo de búsqueda exacta
+    const parsedDraftOrderIds = useMemo(() => {
+        if (!orderIdsInput || !orderIdsInput.trim()) return [];
+        return orderIdsInput
+            .split(/[,;\s]+/)
+            .map(t => t.trim().replace(/^#/, ''))
+            .filter(t => /^\d+$/.test(t));
+    }, [orderIdsInput]);
+
+    const hasPendingSearchChanges = searchTerm.trim() !== appliedSearchTerm || orderIdsInput.trim() !== appliedOrderIds;
+    const hasPendingAdvancedChanges = JSON.stringify(draftFilters) !== JSON.stringify(filters);
+
+    // Aplica la búsqueda general y/o por N° de orden exactos al presionar Buscar o Enter
+    const handleAplicarBusqueda = (e) => {
+        if (e) e.preventDefault();
+        const nextSearch = searchTerm.trim();
+        const nextOrders = orderIdsInput.trim();
+        const unchanged = nextSearch === appliedSearchTerm && nextOrders === appliedOrderIds && currentPage === 1;
+        setAppliedSearchTerm(nextSearch);
+        setAppliedOrderIds(nextOrders);
+        setCurrentPage(1);
+        if (unchanged) {
+            fetchData();
+        }
+    };
+
+    // Limpia ambos campos de la barra de búsqueda y restablece el listado
+    const handleLimpiarBusqueda = () => {
+        setOrderIdsInput('');
+        setSearchTerm('');
+        setAppliedOrderIds('');
+        setAppliedSearchTerm('');
+        setCurrentPage(1);
+    };
+
+    // Aplica los filtros avanzados acumulados al presionar Buscar
+    const handleAplicarFiltrosAvanzados = () => {
+        const unchanged = JSON.stringify(draftFilters) === JSON.stringify(filters) && currentPage === 1;
+        setFilters({ ...draftFilters });
+        setCurrentPage(1);
+        if (unchanged) {
+            fetchData();
+        }
+    };
+
+    // Limpia todos los filtros avanzados (borrador y aplicados)
+    const handleLimpiarFiltrosAvanzados = () => {
+        setDraftFilters({});
+        setFilters({});
+        setCurrentPage(1);
+    };
+
+    // Atajo directo desde las tarjetas KPI superiores de estado
+    const handleToggleKpiStatus = (statusKey) => {
+        const nextStatus = filters.status === statusKey ? '' : statusKey;
+        setDraftFilters(prev => ({ ...prev, status: nextStatus }));
+        setFilters(prev => ({ ...prev, status: nextStatus }));
+        setCurrentPage(1);
     };
 
     const handleDelete = async (id) => {
@@ -955,7 +1025,7 @@ export default function ProjectDetailsPage() {
     };
 
 
-    if (loading && !solicitudes.length) return (
+    if (initialLoading) return (
         <div className="min-h-screen bg-gray-900 flex items-center justify-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-500"></div>
         </div>
@@ -1140,27 +1210,45 @@ export default function ProjectDetailsPage() {
                     </div>
                 </div>
 
-                {/* Panel de filtros */}
+                {/* Panel de filtros avanzados con confirmación explícita */}
                 {showFilters && (
-                    <div className="bg-gray-800 border border-gray-700 p-6 rounded-3xl shadow-xl animate-in slide-in-from-top-4 mb-8">
-                        <div className="flex items-center justify-between mb-4">
+                    <div data-testid="panel-filtros-avanzados" className="bg-gray-800 border border-gray-700 p-6 rounded-3xl shadow-xl animate-in slide-in-from-top-4 mb-8">
+                        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                             <h3 className="text-sm font-bold text-indigo-400 uppercase tracking-widest flex items-center gap-2">
-                                <Filter className="h-4 w-4" /> Filtros Activos
+                                <Filter className="h-4 w-4" /> Filtros Avanzados
+                                {hasPendingAdvancedChanges && (
+                                    <span className="text-[10px] font-bold normal-case tracking-normal px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                        Cambios sin aplicar
+                                    </span>
+                                )}
                             </h3>
-                            <button
-                                onClick={() => setFilters({})}
-                                className="text-xs text-gray-500 hover:text-white flex items-center gap-1 transition-colors"
-                            >
-                                <FilterX className="h-3 w-3" /> Limpiar todo
-                            </button>
+                            <div className="flex items-center gap-3">
+                                <button
+                                    type="button"
+                                    data-testid="btn-limpiar-avanzado"
+                                    onClick={handleLimpiarFiltrosAvanzados}
+                                    className="text-xs text-gray-400 hover:text-white flex items-center gap-1.5 px-3 py-1.5 rounded-xl hover:bg-gray-700/60 transition-colors cursor-pointer"
+                                >
+                                    <FilterX className="h-3.5 w-3.5" /> Limpiar todo
+                                </button>
+                                <button
+                                    type="button"
+                                    data-testid="btn-buscar-avanzado"
+                                    onClick={handleAplicarFiltrosAvanzados}
+                                    className={`px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-2 transition-all active:scale-95 cursor-pointer shadow-lg ${hasPendingAdvancedChanges ? 'bg-indigo-500 hover:bg-indigo-400 text-white ring-2 ring-indigo-400/50 shadow-indigo-900/40' : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-900/20'}`}
+                                >
+                                    {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+                                    <span>Buscar</span>
+                                </button>
+                            </div>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
                             <div>
                                 <label className="block text-xs font-bold text-gray-500 mb-2 uppercase">Rango de Fecha</label>
                                 <select
                                     className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:ring-2 focus:ring-indigo-500 outline-none mb-2"
-                                    value={filters.dateRange || ''}
-                                    onChange={(e) => setFilters(prev => ({ ...prev, dateRange: e.target.value }))}
+                                    value={draftFilters.dateRange || ''}
+                                    onChange={(e) => setDraftFilters(prev => ({ ...prev, dateRange: e.target.value }))}
                                 >
                                     <option value="">Todos</option>
                                     <option value="1M">Último mes</option>
@@ -1169,15 +1257,15 @@ export default function ProjectDetailsPage() {
                                     <option value="2Y">Últimos 2 años</option>
                                     <option value="CUSTOM">Personalizar...</option>
                                 </select>
-                                {filters.dateRange === 'CUSTOM' && (
+                                {draftFilters.dateRange === 'CUSTOM' && (
                                     <div className="flex gap-2 animate-in slide-in-from-top-2">
                                         <input type="date" className="w-full bg-gray-900 border border-gray-700 rounded-xl px-2 py-1 text-xs text-white"
-                                            value={filters.customStartDate || ''}
-                                            onChange={(e) => setFilters(prev => ({ ...prev, customStartDate: e.target.value }))}
+                                            value={draftFilters.customStartDate || ''}
+                                            onChange={(e) => setDraftFilters(prev => ({ ...prev, customStartDate: e.target.value }))}
                                             title="Desde" />
                                         <input type="date" className="w-full bg-gray-900 border border-gray-700 rounded-xl px-2 py-1 text-xs text-white"
-                                            value={filters.customEndDate || ''}
-                                            onChange={(e) => setFilters(prev => ({ ...prev, customEndDate: e.target.value }))}
+                                            value={draftFilters.customEndDate || ''}
+                                            onChange={(e) => setDraftFilters(prev => ({ ...prev, customEndDate: e.target.value }))}
                                             title="Hasta" />
                                     </div>
                                 )}
@@ -1187,8 +1275,8 @@ export default function ProjectDetailsPage() {
                                 <MultiSelectDropdown
                                     testId="filter-status"
                                     placeholder="Todos los Estados"
-                                    value={filters.status || ''}
-                                    onChange={(vals) => { setFilters(prev => ({ ...prev, status: vals.join(',') })); setCurrentPage(1); }}
+                                    value={draftFilters.status || ''}
+                                    onChange={(vals) => setDraftFilters(prev => ({ ...prev, status: vals.join(',') }))}
                                     options={[
                                         { value: 'pendiente', label: 'Pendiente' },
                                         { value: 'en proceso', label: 'Asignadas' },
@@ -1205,8 +1293,8 @@ export default function ProjectDetailsPage() {
                                     testId="filter-location"
                                     placeholder="Todas las Localidades"
                                     searchable={true}
-                                    value={filters.locationId || ''}
-                                    onChange={(vals) => { setFilters(prev => ({ ...prev, locationId: vals.join(',') })); setCurrentPage(1); }}
+                                    value={draftFilters.locationId || ''}
+                                    onChange={(vals) => setDraftFilters(prev => ({ ...prev, locationId: vals.join(',') }))}
                                     options={locationsList.map(l => ({ value: String(l.id), label: l.name }))}
                                 />
                             </div>
@@ -1215,8 +1303,8 @@ export default function ProjectDetailsPage() {
                                 <MultiSelectDropdown
                                     testId="filter-origin"
                                     placeholder="Todos"
-                                    value={filters.origin || ''}
-                                    onChange={(vals) => { setFilters(prev => ({ ...prev, origin: vals.join(',') })); setCurrentPage(1); }}
+                                    value={draftFilters.origin || ''}
+                                    onChange={(vals) => setDraftFilters(prev => ({ ...prev, origin: vals.join(',') }))}
                                     options={[
                                         { value: 'MANUAL', label: 'MANUAL' },
                                         { value: 'SINCRO', label: 'SINCRO' },
@@ -1235,8 +1323,8 @@ export default function ProjectDetailsPage() {
                                     testId="filter-responsable"
                                     placeholder="Todos"
                                     searchable={true}
-                                    value={filters.responsableId || ''}
-                                    onChange={(vals) => { setFilters(prev => ({ ...prev, responsableId: vals.join(',') })); setCurrentPage(1); }}
+                                    value={draftFilters.responsableId || ''}
+                                    onChange={(vals) => setDraftFilters(prev => ({ ...prev, responsableId: vals.join(',') }))}
                                     options={[
                                         { value: '0', label: '(Sin Asignar)' },
                                         ...responsablesList.map(r => ({ value: String(r.id), label: r.name }))
@@ -1249,8 +1337,8 @@ export default function ProjectDetailsPage() {
                                     <MultiSelectDropdown
                                         testId="filter-tipo-pedido"
                                         placeholder="Todos los Tipos"
-                                        value={filters.tipoPedido || ''}
-                                        onChange={(vals) => { setFilters(prev => ({ ...prev, tipoPedido: vals.join(',') })); setCurrentPage(1); }}
+                                        value={draftFilters.tipoPedido || ''}
+                                        onChange={(vals) => setDraftFilters(prev => ({ ...prev, tipoPedido: vals.join(',') }))}
                                         options={[
                                             { value: 'Personal', label: 'Personal' },
                                             { value: 'Institucional en dinero', label: 'Institucional en dinero' },
@@ -1275,6 +1363,11 @@ export default function ProjectDetailsPage() {
                                     <Database className="h-4 w-4" />
                                     Mostrando {processedData.rows.length} de {totalElements} registros
                                 </span>
+                                {loading && (
+                                    <span data-testid="indicador-cargando-tabla" className="inline-flex items-center gap-1.5 text-xs text-indigo-400 font-semibold">
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> Buscando...
+                                    </span>
+                                )}
                                 <label className="flex items-center gap-1.5 text-xs text-gray-400">
                                     <span>Filas por página:</span>
                                     <select
@@ -1297,20 +1390,75 @@ export default function ProjectDetailsPage() {
                                 </label>
                             </div>
                         </div>
-                        <div className="relative flex-1 max-w-md">
-                            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
-                            <input
-                                type="text"
-                                placeholder="Buscar por N° Orden, nombre, DNI, localidad..."
-                                className="w-full bg-gray-900 border border-gray-700 rounded-2xl pl-12 pr-4 py-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                            />
-                        </div>
+                        {/* Opción A: Barra de búsqueda unificada segmentada (N° de Orden exacto + Búsqueda general + Botón Buscar) */}
+                        <form
+                            onSubmit={handleAplicarBusqueda}
+                            data-testid="barra-busqueda-unificada"
+                            className="w-full md:flex-1 md:max-w-2xl bg-gray-900 border border-gray-700 focus-within:border-indigo-500/80 rounded-2xl p-1.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 shadow-lg transition-all"
+                        >
+                            {/* Segmento izquierdo: N° de Orden exacto (uno o varios separados por coma) */}
+                            <div className="bg-gray-950/80 border border-gray-800 rounded-xl px-3 py-2 flex items-center gap-2 sm:w-56 shrink-0">
+                                <Hash className="h-4 w-4 text-indigo-400 shrink-0" />
+                                <input
+                                    type="text"
+                                    data-testid="input-orden-exacto"
+                                    placeholder="N° Orden (ej: 125, 340)"
+                                    title="Buscar exactamente por uno o varios números de orden separados por coma"
+                                    className="w-full bg-transparent text-sm text-white placeholder-gray-500 outline-none min-w-0"
+                                    value={orderIdsInput}
+                                    onChange={(e) => setOrderIdsInput(e.target.value)}
+                                />
+                                {parsedDraftOrderIds.length > 0 && (
+                                    <span
+                                        data-testid="badge-orden-count"
+                                        className="shrink-0 px-1.5 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 text-[10px] font-bold whitespace-nowrap"
+                                    >
+                                        {parsedDraftOrderIds.length} {parsedDraftOrderIds.length === 1 ? 'ID' : 'IDs'}
+                                    </span>
+                                )}
+                            </div>
+
+                            {/* Separador vertical */}
+                            <div className="hidden sm:block w-px h-7 bg-gray-700/80 shrink-0" />
+
+                            {/* Segmento central: Búsqueda general */}
+                            <div className="flex-1 flex items-center gap-2 px-2.5 py-1.5 min-w-0">
+                                <Search className="h-4 w-4 text-gray-500 shrink-0" />
+                                <input
+                                    type="text"
+                                    data-testid="input-busqueda-general"
+                                    placeholder="Buscar por nombre, DNI, localidad..."
+                                    className="w-full bg-transparent text-sm text-white placeholder-gray-500 outline-none min-w-0"
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                />
+                                {(searchTerm || orderIdsInput || appliedSearchTerm || appliedOrderIds) && (
+                                    <button
+                                        type="button"
+                                        data-testid="btn-limpiar-busqueda"
+                                        onClick={handleLimpiarBusqueda}
+                                        title="Limpiar búsqueda"
+                                        className="p-1 rounded-lg text-gray-500 hover:text-white hover:bg-gray-800 transition-colors shrink-0 cursor-pointer"
+                                    >
+                                        <X className="h-3.5 w-3.5" />
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Botón Buscar a la derecha */}
+                            <button
+                                type="submit"
+                                data-testid="btn-buscar-general"
+                                className={`px-4 py-2 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-95 shrink-0 cursor-pointer shadow-md ${hasPendingSearchChanges ? 'bg-indigo-500 hover:bg-indigo-400 text-white ring-2 ring-indigo-400/50 shadow-indigo-900/40' : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-900/20'}`}
+                            >
+                                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+                                <span>Buscar</span>
+                            </button>
+                        </form>
                     </div>
 
                     <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
-                        <button onClick={() => setFilters(prev => ({ ...prev, status: prev.status === 'pendiente' ? '' : 'pendiente' }))} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'pendiente' ? 'bg-yellow-900/40 border-2 border-yellow-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
+                        <button onClick={() => handleToggleKpiStatus('pendiente')} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'pendiente' ? 'bg-yellow-900/40 border-2 border-yellow-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
                             <div className="text-[10px] uppercase font-black text-gray-400 mb-1 flex items-center gap-2">
                                 <div className="w-2 h-2 rounded-full bg-yellow-500 shadow-[0_0_8px_rgba(234,179,8,0.6)]"></div> Pendiente
                             </div>
@@ -1318,7 +1466,7 @@ export default function ProjectDetailsPage() {
                                 {stats.pendiente}
                             </div>
                         </button>
-                        <button onClick={() => setFilters(prev => ({ ...prev, status: prev.status === 'en proceso' ? '' : 'en proceso' }))} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'en proceso' ? 'bg-blue-900/40 border-2 border-blue-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
+                        <button onClick={() => handleToggleKpiStatus('en proceso')} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'en proceso' ? 'bg-blue-900/40 border-2 border-blue-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
                             <div className="text-[10px] uppercase font-black text-gray-400 mb-1 flex items-center gap-2">
                                 <div className="w-2 h-2 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.6)]"></div> Asignadas
                             </div>
@@ -1326,7 +1474,7 @@ export default function ProjectDetailsPage() {
                                 {stats.enProceso || stats.en_proceso || 0}
                             </div>
                         </button>
-                        <button onClick={() => setFilters(prev => ({ ...prev, status: prev.status === 'en resolucion' ? '' : 'en resolucion' }))} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'en resolucion' ? 'bg-purple-900/40 border-2 border-purple-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
+                        <button onClick={() => handleToggleKpiStatus('en resolucion')} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'en resolucion' ? 'bg-purple-900/40 border-2 border-purple-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
                             <div className="text-[10px] uppercase font-black text-gray-400 mb-1 flex items-center gap-2">
                                 <div className="w-2 h-2 rounded-full bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.6)]"></div> En Resolución
                             </div>
@@ -1334,7 +1482,7 @@ export default function ProjectDetailsPage() {
                                 {stats.enResolucion || stats.en_resolucion || 0}
                             </div>
                         </button>
-                        <button onClick={() => setFilters(prev => ({ ...prev, status: prev.status === 'completadas' ? '' : 'completadas' }))} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'completadas' ? 'bg-green-900/40 border-2 border-green-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
+                        <button onClick={() => handleToggleKpiStatus('completadas')} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'completadas' ? 'bg-green-900/40 border-2 border-green-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
                             <div className="text-[10px] uppercase font-black text-gray-400 mb-1 flex items-center gap-2">
                                 <div className="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.6)]"></div> Resueltas
                             </div>
@@ -1342,7 +1490,7 @@ export default function ProjectDetailsPage() {
                                 {stats.completadas}
                             </div>
                         </button>
-                        <button onClick={() => setFilters(prev => ({ ...prev, status: prev.status === 'rechazada' ? '' : 'rechazada' }))} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'rechazada' ? 'bg-red-900/40 border-2 border-red-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
+                        <button onClick={() => handleToggleKpiStatus('rechazada')} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'rechazada' ? 'bg-red-900/40 border-2 border-red-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
                             <div className="text-[10px] uppercase font-black text-gray-400 mb-1 flex items-center gap-2">
                                 <div className="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]"></div> Rechazados
                             </div>
@@ -1350,7 +1498,7 @@ export default function ProjectDetailsPage() {
                                 {stats.rechazada}
                             </div>
                         </button>
-                        <button onClick={() => setFilters(prev => ({ ...prev, status: prev.status === 'consideracion' ? '' : 'consideracion' }))} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'consideracion' ? 'bg-orange-900/40 border-2 border-orange-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
+                        <button onClick={() => handleToggleKpiStatus('consideracion')} className={`text-left p-4 rounded-2xl flex flex-col justify-center shadow-lg transition-all ${filters.status === 'consideracion' ? 'bg-orange-900/40 border-2 border-orange-500 scale-105' : 'bg-gray-800/50 border border-gray-700 hover:bg-gray-700/50'}`}>
                             <div className="text-[10px] uppercase font-black text-gray-400 mb-1 flex items-center gap-2">
                                 <div className="w-2 h-2 rounded-full bg-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.6)]"></div> Consideración
                             </div>
