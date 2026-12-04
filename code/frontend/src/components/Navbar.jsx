@@ -21,30 +21,30 @@ export default function Navbar() {
 
     return (
         <nav className="bg-gray-800 border-b border-gray-700">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div className="flex items-center justify-between h-16">
-                    <div className="flex items-center gap-2">
-                        <Briefcase className="h-8 w-8 text-indigo-500" />
-                        <Link to="/dashboard" className="ml-2 text-xl font-bold text-white hover:text-indigo-400 transition-colors tracking-tight">
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+                <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                        <Briefcase className="h-6 w-6 sm:h-8 sm:w-8 text-indigo-500 shrink-0" />
+                        <Link to="/dashboard" className="text-base sm:text-xl font-bold text-white hover:text-indigo-400 transition-colors tracking-tight whitespace-nowrap">
                             Panel SGP
                         </Link>
-                        <span className="ml-2 text-[10px] bg-indigo-950/80 text-indigo-300 font-mono font-bold px-2 py-0.5 rounded border border-indigo-500/40 tracking-wider">
+                        <span className="text-[10px] bg-indigo-950/80 text-indigo-300 font-mono font-bold px-1.5 sm:px-2 py-0.5 rounded border border-indigo-500/40 tracking-wider shrink-0">
                             {APP_VERSION_LABEL}
                         </span>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-1 sm:gap-3 shrink-0">
                         {user && (
                             <div className="hidden md:flex flex-col items-end mr-2 text-right">
                                 <span className="text-sm font-bold text-white uppercase">{user.firstName} {user.lastName}</span>
                                 <span className="text-[10px] tracking-widest uppercase text-indigo-400 font-black">
-                                    {user.role === 'RESPONSABLE' 
-                                        ? `RESPONSABLE - ZONA ${user.zone ? user.zone.toUpperCase() : 'SIN ZONA'}` 
-                                        : user.role === 'RESOLUTOR' 
+                                    {user.role === 'RESPONSABLE'
+                                        ? `RESPONSABLE - ZONA ${user.zone ? user.zone.toUpperCase() : 'SIN ZONA'}`
+                                        : user.role === 'RESOLUTOR'
                                             ? `RESOLUTOR - ${activeTipoResolucion
                                                 ? activeTipoResolucion.toUpperCase()
-                                                : (user.tiposResolucion && user.tiposResolucion.length > 0 
-                                                    ? user.tiposResolucion.map(t => t.tipo.toUpperCase()).join(', ') 
-                                                    : 'SIN ESPECIFICIDAD')}` 
+                                                : (user.tiposResolucion && user.tiposResolucion.length > 0
+                                                    ? user.tiposResolucion.map(t => t.tipo.toUpperCase()).join(', ')
+                                                    : 'SIN ESPECIFICIDAD')}`
                                             : user.role === 'AUDITOR'
                                                 ? 'AUDITORÍA Y SEGUIMIENTO'
                                                 : user.role}
@@ -55,7 +55,7 @@ export default function Navbar() {
                         {((allRoles && allRoles.length > 1) || (user?.role === 'RESOLUTOR' && (user?.tiposResolucion?.length || 0) > 1)) && (
                             <button
                                 onClick={() => navigate('/select-rol')}
-                                className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-gray-700 text-gray-300 hover:text-white transition-colors"
+                                className="flex items-center gap-2 p-2 sm:px-3 sm:py-2 rounded-md hover:bg-gray-700 text-gray-300 hover:text-white transition-colors"
                                 title="Cambiar perfil o especialidad activa"
                             >
                                 <Users className="h-5 w-5 text-indigo-400" />
@@ -66,7 +66,7 @@ export default function Navbar() {
                             <button
                                 data-testid="navbar-settings-btn"
                                 onClick={() => navigate(getSettingsPath())}
-                                className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-gray-700 text-gray-300 hover:text-white transition-colors"
+                                className="flex items-center gap-2 p-2 sm:px-3 sm:py-2 rounded-md hover:bg-gray-700 text-gray-300 hover:text-white transition-colors"
                                 title="Configuración y apariencia"
                             >
                                 <Settings className="h-5 w-5" />
@@ -75,14 +75,16 @@ export default function Navbar() {
                         )}
                         <button
                             onClick={() => navigate('/help')}
-                            className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-gray-700 text-gray-300 hover:text-white transition-colors"
+                            className="flex items-center gap-2 p-2 sm:px-3 sm:py-2 rounded-md hover:bg-gray-700 text-gray-300 hover:text-white transition-colors"
+                            title="Ayuda"
                         >
                             <HelpCircle className="h-5 w-5" />
                             <span className="hidden sm:inline">Ayuda</span>
                         </button>
                         <button
                             onClick={handleLogout}
-                            className="flex items-center gap-2 px-3 py-2 rounded-md hover:bg-gray-700 text-gray-300 hover:text-white transition-colors"
+                            className="flex items-center gap-2 p-2 sm:px-3 sm:py-2 rounded-md hover:bg-gray-700 text-gray-300 hover:text-white transition-colors"
+                            title="Salir"
                         >
                             <LogOut className="h-5 w-5" />
                             <span className="hidden sm:inline">Salir</span>

@@ -74,6 +74,9 @@ public class SecurityConfig {
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/notifications/**"))
                                                 .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "OPERADOR", "AUDITOR");
 
+                                        // Endpoints del Panel de Auditoría y Control (solo AUDITOR y ADMINISTRADOR)
+                                        auth.requestMatchers(new AntPathRequestMatcher("/api/auditor/**")).hasAnyRole("AUDITOR", "ADMINISTRADOR");
+
                                         // Endpoints Administrativos y de Configuración
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/admin/**")).hasRole("ADMINISTRADOR");
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/sync/**")).hasRole("ADMINISTRADOR");
