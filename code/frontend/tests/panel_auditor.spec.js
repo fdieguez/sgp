@@ -95,4 +95,40 @@ test.describe('Panel de Auditoría y Control (v1.6.0 - Rol AUDITOR)', () => {
         const dlPath = await download.path();
         expect(fs.statSync(dlPath).size).toBeGreaterThan(0);
     });
+
+    test('5. Experiencia Móvil (390x844): tarjetas táctiles, sin desborde horizontal ni botón redundante', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto('/login');
+        await page.locator('input[type="email"]').fill('test.auditor@gmail.com');
+        await page.locator('input[type="password"]').fill(process.env.AUDITOR_PASS || 'Auditor_SGP_6zBB!');
+        await page.click('button:has-text("Ingresar")');
+        await page.waitForURL(/.*\/dashboard.*/, { timeout: 20000 });
+        await expect(page.getByTestId('auditor-tabs-nav')).toBeVisible({ timeout: 20000 });
+
+        // El botón redundante "Ver Todas las Solicitudes" ya no debe existir para el Auditor
+        await expect(page.locator('text=Ver Todas las Solicitudes')).toHaveCount(0);
+
+        // En móvil debe mostrarse el listado en tarjetas táctiles y sin desborde horizontal
+        await expect(page.getByTestId('auditor-listado-mobile-cards')).toBeVisible({ timeout: 15000 });
+
+        const checkNoOverflow = async (label) => {
+            const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+            expect(overflow, `Desborde horizontal en móvil (${label}): ${overflow}px`).toBeLessThanOrEqual(4);
+        };
+
+        await checkNoOverflow('Resumen');
+
+        await page.getByTestId('auditor-nav-historial').click();
+        await expect(page.getByTestId('auditor-tab-historial')).toBeVisible();
+        await checkNoOverflow('Beneficiarios');
+
+        await page.getByTestId('auditor-nav-equipo').click();
+        await expect(page.getByTestId('auditor-tab-equipo')).toBeVisible({ timeout: 15000 });
+        await expect(page.getByTestId('select-anio-equipo')).toBeVisible();
+        await checkNoOverflow('Equipo');
+
+        await page.getByTestId('auditor-nav-informe').click();
+        await expect(page.getByTestId('auditor-tab-informe')).toBeVisible({ timeout: 15000 });
+        await checkNoOverflow('Informe');
+    });
 });

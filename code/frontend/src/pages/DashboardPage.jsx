@@ -6,6 +6,7 @@ import CreateConfigModal from '../components/CreateConfigModal';
 import SolicitudModal from '../components/SolicitudModal';
 import Navbar from '../components/Navbar';
 import dashboardService from '../services/dashboardService';
+import auditorService from '../services/auditorService';
 import AuditorHistorialTab from '../components/auditor/AuditorHistorialTab';
 import AuditorEquipoTab from '../components/auditor/AuditorEquipoTab';
 import AuditorInformeTab from '../components/auditor/AuditorInformeTab';
@@ -56,7 +57,8 @@ export default function DashboardPage() {
     // Estados del Auditor (Etapa 10)
     const [stats, setStats] = useState(null);
     const [filterType, setFilterType] = useState('ALL');
-    const [filterYear, setFilterYear] = useState('ALL');
+    const [filterYear, setFilterYear] = useState(new Date().getFullYear());
+    const [availableYears, setAvailableYears] = useState([new Date().getFullYear()]);
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState([]);
     const [searching, setSearching] = useState(false);
@@ -76,6 +78,9 @@ export default function DashboardPage() {
             fetchConfigs();
         } else if (isAuditor) {
             fetchAuditorStats();
+            auditorService.getAniosDisponibles()
+                .then(years => { if (Array.isArray(years) && years.length > 0) setAvailableYears(years); })
+                .catch(() => {});
         } else if (user && user.role !== 'ADMINISTRADOR' && user.role !== 'AUDITOR') {
             navigate('/mis-solicitudes', { replace: true });
         } else {
@@ -276,10 +281,10 @@ export default function DashboardPage() {
                                 value={filterYear}
                                 onChange={(e) => setFilterYear(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
                             >
-                                <option value="ALL">Todos los años</option>
-                                <option value={2024}>2024</option>
-                                <option value={2025}>2025</option>
-                                <option value={2026}>2026</option>
+                                {availableYears.map(y => (
+                                    <option key={y} value={y}>Año {y}</option>
+                                ))}
+                                <option value="ALL">Todo el histórico</option>
                             </select>
                         </div>
                     </div>
@@ -793,15 +798,15 @@ export default function DashboardPage() {
         <div className="min-h-screen bg-gray-900 text-white pb-12">
             <Navbar />
 
-            <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                <div className="flex justify-between items-center mb-6">
+            <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8">
+                <div className="flex flex-wrap justify-between items-center gap-3 mb-5 sm:mb-6">
                     <div>
-                        <h1 className="text-3xl font-black tracking-tight text-white flex items-center gap-2">
-                            <LayoutDashboard className="text-indigo-500 h-8 w-8" />
+                        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2">
+                            <LayoutDashboard className="text-indigo-500 h-6 w-6 sm:h-8 sm:w-8 shrink-0" />
                             {isAuditor ? 'Control y Seguimiento' : 'Panel de Control'}
                         </h1>
                         <p className="text-xs text-gray-400 mt-1 font-medium">
-                            {isAuditor ? 'Análisis estadístico, evolución temporal de demandas e información presupuestaria.' : 'Acceso a planillas conectadas y visión general de solicitudes.'}
+                            {isAuditor ? 'Panel integral de auditoría, beneficiarios, equipo e informes gerenciales.' : 'Acceso a planillas conectadas y visión general de solicitudes.'}
                         </p>
                     </div>
                     {isAdmin && (
@@ -813,14 +818,6 @@ export default function DashboardPage() {
                             Nueva Planilla
                         </button>
                     )}
-                    {isAuditor && (
-                        <Link
-                            to="/mis-solicitudes"
-                            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 px-4 py-2 rounded-lg font-medium transition-colors"
-                        >
-                            Ver Todas las Solicitudes
-                        </Link>
-                    )}
                 </div>
 
                 {loading && !stats ? (
@@ -829,26 +826,28 @@ export default function DashboardPage() {
                     </div>
                 ) : isAuditor ? (
                     <div className="space-y-6">
-                        {/* Barra de navegación de pestañas del Panel de Auditoría */}
-                        <div className="bg-gray-800/70 border border-gray-700/80 p-1.5 rounded-2xl flex flex-wrap gap-1.5 print:hidden" data-testid="auditor-tabs-nav">
+                        {/* Barra de navegación de pestañas del Panel de Auditoría (grilla 2x2 táctil en móvil) */}
+                        <div className="bg-gray-800/70 border border-gray-700/80 p-1.5 rounded-2xl grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 print:hidden" data-testid="auditor-tabs-nav">
                             {[
-                                { id: 'resumen', label: 'Resumen y Listado' },
-                                { id: 'historial', label: 'Beneficiarios y Localidades' },
-                                { id: 'equipo', label: 'Equipo y Tiempos' },
-                                { id: 'informe', label: 'Informe Gerencial y Subsidios' }
-                            ].map(tab => (
+                                { id: 'resumen', label: 'Resumen y Listado', shortLabel: 'Resumen', Icon: BarChart3 },
+                                { id: 'historial', label: 'Beneficiarios y Localidades', shortLabel: 'Beneficiarios', Icon: Search },
+                                { id: 'equipo', label: 'Equipo y Tiempos', shortLabel: 'Equipo', Icon: Users },
+                                { id: 'informe', label: 'Informe Gerencial y Subsidios', shortLabel: 'Informes', Icon: FileSpreadsheet }
+                            ].map(({ id, label, shortLabel, Icon }) => (
                                 <button
-                                    key={tab.id}
+                                    key={id}
                                     type="button"
-                                    data-testid={`auditor-nav-${tab.id}`}
-                                    onClick={() => setAuditorTab(tab.id)}
-                                    className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                                        auditorTab === tab.id
+                                    data-testid={`auditor-nav-${id}`}
+                                    onClick={() => setAuditorTab(id)}
+                                    className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center sm:justify-start gap-2 min-h-[42px] ${
+                                        auditorTab === id
                                             ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/30'
                                             : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
                                     }`}
                                 >
-                                    {tab.label}
+                                    <Icon className="h-4 w-4 shrink-0" />
+                                    <span className="sm:hidden truncate">{shortLabel}</span>
+                                    <span className="hidden sm:inline">{label}</span>
                                 </button>
                             ))}
                         </div>
@@ -866,7 +865,7 @@ export default function DashboardPage() {
                             />
                         )}
                         {auditorTab === 'equipo' && (
-                            <AuditorEquipoTab onVerSolicitud={handleVerSolicitudById} />
+                            <AuditorEquipoTab onVerSolicitud={handleVerSolicitudById} availableYears={availableYears} />
                         )}
                         {auditorTab === 'informe' && (
                             <AuditorInformeTab

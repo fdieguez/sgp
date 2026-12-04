@@ -203,11 +203,35 @@ public class AuditorService {
      * Calcula el estado operativo de los usuarios del sistema (tomadas, aprobadas, carga activa,
      * tiempos promedio de resolución y casos demorados por encima del umbral en días).
      */
+    /**
+     * Devuelve la lista dinámica de años calendario con solicitudes registradas
+     * (incluyendo siempre el año en curso), ordenados de más reciente a más antiguo.
+     */
+    @Transactional(readOnly = true)
+    public List<Integer> getAniosDisponibles() {
+        Set<Integer> years = new TreeSet<>(Comparator.reverseOrder());
+        years.add(LocalDate.now().getYear());
+        for (Solicitud sol : solicitudRepository.findAll()) {
+            if (sol.getEntryDate() != null) {
+                years.add(sol.getEntryDate().getYear());
+            }
+        }
+        return new ArrayList<>(years);
+    }
+
     @Transactional(readOnly = true)
     public Map<String, Object> getEquipoYTiempos(int daysThreshold) {
+        return getEquipoYTiempos(daysThreshold, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getEquipoYTiempos(int daysThreshold, Integer year) {
         int umbral = Math.max(1, daysThreshold);
         LocalDate hoy = LocalDate.now();
-        List<Solicitud> todas = solicitudRepository.findAll();
+        List<Solicitud> todasGlobal = solicitudRepository.findAll();
+        List<Solicitud> todas = (year != null)
+                ? todasGlobal.stream().filter(sol -> sol.getEntryDate() != null && sol.getEntryDate().getYear() == year).collect(Collectors.toList())
+                : todasGlobal;
         List<User> usuarios = userRepository.findAll();
         List<AsignacionHistorial> historial = asignacionHistorialRepository.findAll();
 
@@ -340,12 +364,12 @@ public class AuditorService {
             return Long.compare((long) b.get("aprobadas"), (long) a.get("aprobadas"));
         });
 
-        // Listado puntual de solicitudes abiertas que superan el umbral de días
+        // Listado puntual de solicitudes abiertas que superan el umbral de días (siempre global para no ocultar atrasos de años previos)
         List<Map<String, Object>> alertasDemora = new ArrayList<>();
         List<Long> tiemposGlobales = new ArrayList<>();
         long totalActivas = 0;
 
-        for (Solicitud s : todas) {
+        for (Solicitud s : todasGlobal) {
             if (esCompletada(s.getStatus())) {
                 agregarTiempoResolucion(s, tiemposGlobales);
             }

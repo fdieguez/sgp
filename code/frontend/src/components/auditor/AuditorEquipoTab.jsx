@@ -12,22 +12,23 @@ import {
 
 /**
  * Pestaña de Auditoría: Estado del Equipo, Tiempos de Resolución y Alertas de Demora.
- * Permite detectar rápidamente quién aprobó más, quién está sobrecargado y qué solicitudes
- * llevan más de N días abiertas sin resolverse.
+ * Incluye corte por año calendario (año actual por defecto) y tarjetas táctiles para móviles.
  */
-export default function AuditorEquipoTab({ onVerSolicitud }) {
+export default function AuditorEquipoTab({ onVerSolicitud, availableYears = [] }) {
+    const currentYear = new Date().getFullYear();
     const [umbralDias, setUmbralDias] = useState(14);
+    const [selectedYear, setSelectedYear] = useState(currentYear);
     const [rolFiltro, setRolFiltro] = useState('ALL');
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         setLoading(true);
-        auditorService.getEquipoYTiempos(umbralDias)
+        auditorService.getEquipoYTiempos(umbralDias, selectedYear)
             .then(setData)
             .catch(err => console.error('Error cargando métricas de equipo:', err))
             .finally(() => setLoading(false));
-    }, [umbralDias]);
+    }, [umbralDias, selectedYear]);
 
     const usuariosFiltrados = (data?.usuarios || []).filter(u => {
         if (rolFiltro === 'ALL') return true;
@@ -39,6 +40,8 @@ export default function AuditorEquipoTab({ onVerSolicitud }) {
         if (nivel === 'MEDIA') return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
         return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
     };
+
+    const yearsList = availableYears.length > 0 ? availableYears : [currentYear];
 
     if (loading) {
         return (
@@ -52,51 +55,55 @@ export default function AuditorEquipoTab({ onVerSolicitud }) {
     const alertas = data?.alertasDemora || [];
 
     return (
-        <div className="space-y-6" data-testid="auditor-tab-equipo">
+        <div className="space-y-5 sm:space-y-6" data-testid="auditor-tab-equipo">
             {/* KPIs Superiores */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-gray-800/70 border border-gray-700 rounded-2xl p-5">
-                    <div className="text-[11px] font-bold uppercase text-gray-400 flex items-center justify-between">
-                        <span>Solicitudes Abiertas</span>
-                        <Users className="h-4 w-4 text-indigo-400" />
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div className="bg-gray-800/70 border border-gray-700 rounded-2xl p-4 sm:p-5">
+                    <div className="text-[10px] sm:text-[11px] font-bold uppercase text-gray-400 flex items-center justify-between gap-1">
+                        <span>Abiertas</span>
+                        <Users className="h-4 w-4 text-indigo-400 shrink-0" />
                     </div>
-                    <div className="text-3xl font-black text-white mt-2">{res.totalActivas || 0}</div>
-                    <div className="text-xs text-gray-400 mt-1">En gestión activa actualmente</div>
+                    <div className="text-2xl sm:text-3xl font-black text-white mt-1.5">{res.totalActivas || 0}</div>
+                    <div className="text-[11px] text-gray-400 mt-0.5">En gestión actual</div>
                 </div>
 
-                <div className="bg-gray-800/70 border border-red-500/30 rounded-2xl p-5">
-                    <div className="text-[11px] font-bold uppercase text-red-400 flex items-center justify-between">
+                <div className="bg-gray-800/70 border border-red-500/30 rounded-2xl p-4 sm:p-5">
+                    <div className="text-[10px] sm:text-[11px] font-bold uppercase text-red-400 flex items-center justify-between gap-1">
                         <span>Demoradas (&ge; {umbralDias} días)</span>
-                        <AlertTriangle className="h-4 w-4 text-red-400" />
+                        <AlertTriangle className="h-4 w-4 text-red-400 shrink-0" />
                     </div>
-                    <div className="text-3xl font-black text-red-300 mt-2">{res.totalDemoradas || 0}</div>
-                    <div className="text-xs text-gray-400 mt-1">Abiertas superando el umbral</div>
+                    <div className="text-2xl sm:text-3xl font-black text-red-300 mt-1.5">{res.totalDemoradas || 0}</div>
+                    <div className="text-[11px] text-gray-400 mt-0.5">Superan el umbral</div>
                 </div>
 
-                <div className="bg-gray-800/70 border border-gray-700 rounded-2xl p-5">
-                    <div className="text-[11px] font-bold uppercase text-gray-400 flex items-center justify-between">
-                        <span>Tiempo Promedio Global</span>
-                        <Clock className="h-4 w-4 text-amber-400" />
+                <div className="bg-gray-800/70 border border-gray-700 rounded-2xl p-4 sm:p-5">
+                    <div className="text-[10px] sm:text-[11px] font-bold uppercase text-gray-400 flex items-center justify-between gap-1">
+                        <span>Prom. Resolución</span>
+                        <Clock className="h-4 w-4 text-amber-400 shrink-0" />
                     </div>
-                    <div className="text-3xl font-black text-white mt-2">{res.promedioGeneralDias || 0} <span className="text-base font-bold text-gray-400">días</span></div>
-                    <div className="text-xs text-gray-400 mt-1">Desde ingreso hasta resolución</div>
+                    <div className="text-2xl sm:text-3xl font-black text-white mt-1.5">
+                        {res.promedioGeneralDias || 0} <span className="text-xs sm:text-base font-bold text-gray-400">días</span>
+                    </div>
+                    <div className="text-[11px] text-gray-400 mt-0.5">Ingreso a cierre</div>
                 </div>
 
-                <div className="bg-gray-800/70 border border-amber-500/30 rounded-2xl p-5">
-                    <div className="text-[11px] font-bold uppercase text-amber-400 flex items-center justify-between">
-                        <span>Mayor Carga Activa</span>
-                        <Flame className="h-4 w-4 text-amber-400" />
+                <div className="bg-gray-800/70 border border-amber-500/30 rounded-2xl p-4 sm:p-5">
+                    <div className="text-[10px] sm:text-[11px] font-bold uppercase text-amber-400 flex items-center justify-between gap-1">
+                        <span>Mayor Carga</span>
+                        <Flame className="h-4 w-4 text-amber-400 shrink-0" />
                     </div>
-                    <div className="text-lg font-black text-white mt-2 truncate" title={res.usuarioMasCargado}>{res.usuarioMasCargado || '-'}</div>
-                    <div className="text-xs text-amber-300 mt-1 font-semibold">{res.cantidadMasCargado || 0} solicitudes abiertas</div>
+                    <div className="text-sm sm:text-lg font-black text-white mt-1.5 truncate" title={res.usuarioMasCargado}>
+                        {res.usuarioMasCargado || '-'}
+                    </div>
+                    <div className="text-[11px] text-amber-300 mt-0.5 font-semibold">{res.cantidadMasCargado || 0} abiertas</div>
                 </div>
             </div>
 
-            {/* Controles de filtro de rol y umbral */}
-            <div className="bg-gray-800/60 border border-gray-700 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+            {/* Controles de rol, año y umbral */}
+            <div className="bg-gray-800/60 border border-gray-700 rounded-2xl p-4 space-y-3">
                 <div className="flex flex-wrap items-center gap-1.5">
                     {[
-                        { key: 'ALL', label: 'Todos los roles' },
+                        { key: 'ALL', label: 'Todos' },
                         { key: 'RESOLUTOR', label: 'Resolutores' },
                         { key: 'RESPONSABLE', label: 'Responsables' },
                         { key: 'DISTRIBUIDOR', label: 'Distribuidores' },
@@ -117,35 +124,95 @@ export default function AuditorEquipoTab({ onVerSolicitud }) {
                     ))}
                 </div>
 
-                <div className="flex items-center gap-2 text-xs">
-                    <span className="text-gray-400 font-semibold">Umbral de demora:</span>
-                    {[7, 14, 30].map(d => (
-                        <button
-                            key={d}
-                            type="button"
-                            data-testid={`umbral-dias-${d}`}
-                            onClick={() => setUmbralDias(d)}
-                            className={`px-3 py-1.5 rounded-xl font-bold cursor-pointer transition-all ${
-                                umbralDias === d
-                                    ? 'bg-red-600 text-white'
-                                    : 'bg-gray-900 text-gray-400 hover:text-white border border-gray-800'
-                            }`}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-gray-700/60">
+                    <div className="flex items-center gap-2 text-xs">
+                        <span className="text-gray-400 font-semibold">Ejercicio:</span>
+                        <select
+                            data-testid="select-anio-equipo"
+                            value={selectedYear}
+                            onChange={(e) => setSelectedYear(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
+                            className="bg-gray-900 border border-gray-700 rounded-xl px-3 py-1.5 text-xs font-bold text-white outline-none"
                         >
-                            &ge; {d} días
-                        </button>
-                    ))}
+                            {yearsList.map(y => (
+                                <option key={y} value={y}>Año {y}</option>
+                            ))}
+                            <option value="ALL">Todo el histórico</option>
+                        </select>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="text-gray-400 font-semibold mr-1">Umbral demora:</span>
+                        {[7, 14, 30].map(d => (
+                            <button
+                                key={d}
+                                type="button"
+                                data-testid={`umbral-dias-${d}`}
+                                onClick={() => setUmbralDias(d)}
+                                className={`px-3 py-1.5 rounded-xl font-bold cursor-pointer transition-all ${
+                                    umbralDias === d
+                                        ? 'bg-red-600 text-white'
+                                        : 'bg-gray-900 text-gray-400 hover:text-white border border-gray-800'
+                                }`}
+                            >
+                                &ge; {d}d
+                            </button>
+                        ))}
+                    </div>
                 </div>
             </div>
 
-            {/* Tabla Semáforo de Usuarios */}
+            {/* Estado y Rendimiento por Usuario */}
             <div className="bg-gray-900/70 border border-gray-800 rounded-2xl overflow-hidden">
-                <div className="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-gray-800">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                        <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
                         Estado y Rendimiento por Usuario ({usuariosFiltrados.length})
                     </h3>
                 </div>
-                <div className="overflow-x-auto">
+
+                {/* Vista móvil: tarjetas por usuario */}
+                <div className="md:hidden divide-y divide-gray-800/70">
+                    {usuariosFiltrados.map(u => (
+                        <div key={u.id} className="p-4 space-y-2.5">
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                    <div className="font-bold text-sm text-white truncate">{u.nombre}</div>
+                                    <div className="text-[11px] text-gray-400">{u.rol}{u.tiposResolucion ? ` · ${u.tiposResolucion}` : (u.zona && u.zona !== '-' ? ` · ${u.zona}` : '')}</div>
+                                </div>
+                                <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0 ${saturacionBadge(u.nivelSaturacion)}`}>
+                                    {u.nivelSaturacion}
+                                </span>
+                            </div>
+                            <div className="grid grid-cols-4 gap-2 text-center bg-gray-950/60 rounded-xl p-2">
+                                <div>
+                                    <div className="text-[10px] text-gray-500">Tomadas</div>
+                                    <div className="text-xs font-black text-gray-200">{u.tomadas}</div>
+                                </div>
+                                <div>
+                                    <div className="text-[10px] text-gray-500">Aprob.</div>
+                                    <div className="text-xs font-black text-emerald-400">{u.aprobadas}</div>
+                                </div>
+                                <div>
+                                    <div className="text-[10px] text-gray-500">Activas</div>
+                                    <div className="text-xs font-black text-white">{u.cargaActiva}</div>
+                                </div>
+                                <div>
+                                    <div className="text-[10px] text-gray-500">&ge;{umbralDias}d</div>
+                                    <div className={`text-xs font-black ${u.demoradas > 0 ? 'text-red-400' : 'text-gray-500'}`}>{u.demoradas}</div>
+                                </div>
+                            </div>
+                            {(u.maxDiasDemora > 0 || u.promedioDiasResolucion > 0) && (
+                                <div className="flex items-center justify-between text-[11px] text-gray-400">
+                                    <span>Más viejo: {u.maxDiasDemora > 0 ? `${u.maxDiasDemora}d` : '-'}</span>
+                                    <span>Prom. cierre: {u.promedioDiasResolucion > 0 ? `${u.promedioDiasResolucion}d` : '-'}</span>
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                </div>
+
+                {/* Vista escritorio: tabla */}
+                <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-left text-xs">
                         <thead className="bg-gray-950/60 text-gray-400 uppercase text-[10px] tracking-wider">
                             <tr>
@@ -204,12 +271,12 @@ export default function AuditorEquipoTab({ onVerSolicitud }) {
                 </div>
             </div>
 
-            {/* Alertas de casos abiertos hace más de N días */}
+            {/* Alertas de Demora */}
             <div className="bg-gray-900/70 border border-red-900/50 rounded-2xl overflow-hidden">
-                <div className="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-gray-800">
                     <h3 className="text-sm font-bold text-red-300 flex items-center gap-2">
-                        <AlertTriangle className="h-4 w-4 text-red-400" />
-                        Alertas de Demora — Casos Abiertos hace &ge; {umbralDias} días ({alertas.length})
+                        <AlertTriangle className="h-4 w-4 text-red-400 shrink-0" />
+                        Alertas de Demora — Abiertas hace &ge; {umbralDias} días ({alertas.length})
                     </h3>
                 </div>
                 {alertas.length === 0 ? (
@@ -217,53 +284,81 @@ export default function AuditorEquipoTab({ onVerSolicitud }) {
                         ¡Excelente! No hay solicitudes abiertas con más de {umbralDias} días de demora.
                     </div>
                 ) : (
-                    <div className="overflow-x-auto max-h-96">
-                        <table className="w-full text-left text-xs">
-                            <thead className="bg-gray-950/60 text-gray-400 uppercase text-[10px] tracking-wider sticky top-0">
-                                <tr>
-                                    <th className="px-4 py-3">Orden</th>
-                                    <th className="px-4 py-3">Demora</th>
-                                    <th className="px-4 py-3">Ingreso</th>
-                                    <th className="px-4 py-3">Beneficiario</th>
-                                    <th className="px-4 py-3">Estado</th>
-                                    <th className="px-4 py-3">Responsable</th>
-                                    <th className="px-4 py-3">Resolutores Pendientes</th>
-                                    <th className="px-4 py-3 text-right">Ver</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-800/70">
-                                {alertas.slice(0, 100).map(a => (
-                                    <tr key={a.id} className="hover:bg-gray-800/40 transition-colors">
-                                        <td className="px-4 py-3 font-mono font-bold text-indigo-400">#{a.id}</td>
-                                        <td className="px-4 py-3">
-                                            <span className="px-2 py-0.5 rounded-full bg-red-500/20 border border-red-500/40 text-red-300 font-black">
-                                                {a.diasAbierta} días
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{a.entryDate || '-'}</td>
-                                        <td className="px-4 py-3 font-semibold text-white max-w-[200px] truncate">{a.beneficiario}</td>
-                                        <td className="px-4 py-3 uppercase text-[10px] font-bold text-amber-300">{a.status}</td>
-                                        <td className="px-4 py-3 text-gray-300">{a.responsableNombre}</td>
-                                        <td className="px-4 py-3 text-gray-400">
-                                            {(a.resolutoresPendientes || []).length > 0
-                                                ? a.resolutoresPendientes.join(', ')
-                                                : '-'}
-                                        </td>
-                                        <td className="px-4 py-3 text-right">
-                                            <button
-                                                type="button"
-                                                onClick={() => onVerSolicitud && onVerSolicitud(a.id)}
-                                                className="p-1.5 rounded-lg bg-gray-800 hover:bg-indigo-600 text-gray-300 hover:text-white transition-colors cursor-pointer"
-                                                title="Ver detalle de la solicitud"
-                                            >
-                                                <Eye className="h-3.5 w-3.5" />
-                                            </button>
-                                        </td>
+                    <>
+                        {/* Vista móvil: tarjetas de alertas */}
+                        <div className="md:hidden divide-y divide-gray-800/70 max-h-[28rem] overflow-y-auto">
+                            {alertas.slice(0, 60).map(a => (
+                                <div
+                                    key={a.id}
+                                    onClick={() => onVerSolicitud && onVerSolicitud(a.id)}
+                                    className="p-4 space-y-1.5 active:bg-gray-800/60 cursor-pointer"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="font-mono font-black text-xs text-indigo-400">#{a.id} · {a.status}</span>
+                                        <span className="px-2 py-0.5 rounded-full bg-red-500/20 border border-red-500/40 text-red-300 text-[11px] font-black">
+                                            {a.diasAbierta} días
+                                        </span>
+                                    </div>
+                                    <div className="font-bold text-sm text-white">{a.beneficiario}</div>
+                                    <div className="text-xs text-gray-400">
+                                        Resp: <span className="text-gray-200">{a.responsableNombre}</span>
+                                        {(a.resolutoresPendientes || []).length > 0 && (
+                                            <> · Resol: <span className="text-amber-300">{a.resolutoresPendientes.join(', ')}</span></>
+                                        )}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Vista escritorio: tabla */}
+                        <div className="hidden md:block overflow-x-auto max-h-96">
+                            <table className="w-full text-left text-xs">
+                                <thead className="bg-gray-950/60 text-gray-400 uppercase text-[10px] tracking-wider sticky top-0">
+                                    <tr>
+                                        <th className="px-4 py-3">Orden</th>
+                                        <th className="px-4 py-3">Demora</th>
+                                        <th className="px-4 py-3">Ingreso</th>
+                                        <th className="px-4 py-3">Beneficiario</th>
+                                        <th className="px-4 py-3">Estado</th>
+                                        <th className="px-4 py-3">Responsable</th>
+                                        <th className="px-4 py-3">Resolutores Pendientes</th>
+                                        <th className="px-4 py-3 text-right">Ver</th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                                </thead>
+                                <tbody className="divide-y divide-gray-800/70">
+                                    {alertas.slice(0, 100).map(a => (
+                                        <tr key={a.id} className="hover:bg-gray-800/40 transition-colors">
+                                            <td className="px-4 py-3 font-mono font-bold text-indigo-400">#{a.id}</td>
+                                            <td className="px-4 py-3">
+                                                <span className="px-2 py-0.5 rounded-full bg-red-500/20 border border-red-500/40 text-red-300 font-black">
+                                                    {a.diasAbierta} días
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{a.entryDate || '-'}</td>
+                                            <td className="px-4 py-3 font-semibold text-white max-w-[200px] truncate">{a.beneficiario}</td>
+                                            <td className="px-4 py-3 uppercase text-[10px] font-bold text-amber-300">{a.status}</td>
+                                            <td className="px-4 py-3 text-gray-300">{a.responsableNombre}</td>
+                                            <td className="px-4 py-3 text-gray-400">
+                                                {(a.resolutoresPendientes || []).length > 0
+                                                    ? a.resolutoresPendientes.join(', ')
+                                                    : '-'}
+                                            </td>
+                                            <td className="px-4 py-3 text-right">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onVerSolicitud && onVerSolicitud(a.id)}
+                                                    className="p-1.5 rounded-lg bg-gray-800 hover:bg-indigo-600 text-gray-300 hover:text-white transition-colors cursor-pointer"
+                                                    title="Ver detalle de la solicitud"
+                                                >
+                                                    <Eye className="h-3.5 w-3.5" />
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
                 )}
             </div>
         </div>

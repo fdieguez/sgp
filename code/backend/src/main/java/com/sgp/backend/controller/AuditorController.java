@@ -20,6 +20,11 @@ public class AuditorController {
 
     private final AuditorService auditorService;
 
+    @GetMapping("/anios-disponibles")
+    public ResponseEntity<List<Integer>> getAniosDisponibles() {
+        return ResponseEntity.ok(auditorService.getAniosDisponibles());
+    }
+
     @GetMapping("/buscar-beneficiarios")
     public ResponseEntity<List<Map<String, Object>>> buscarBeneficiarios(
             @RequestParam(required = false, defaultValue = "") String q) {
@@ -40,8 +45,9 @@ public class AuditorController {
 
     @GetMapping("/equipo-tiempos")
     public ResponseEntity<Map<String, Object>> getEquipoYTiempos(
-            @RequestParam(defaultValue = "14") int daysThreshold) {
-        return ResponseEntity.ok(auditorService.getEquipoYTiempos(daysThreshold));
+            @RequestParam(defaultValue = "14") int daysThreshold,
+            @RequestParam(required = false) Integer year) {
+        return ResponseEntity.ok(auditorService.getEquipoYTiempos(daysThreshold, year));
     }
 
     @GetMapping("/informe-gerencial")

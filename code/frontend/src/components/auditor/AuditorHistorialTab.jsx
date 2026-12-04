@@ -37,11 +37,12 @@ const statusBadgeClass = (status) => {
 
 /**
  * Pestaña de Auditoría: Historial rápido por Beneficiario (Persona/Institución) o por Localidad.
- * Muestra resumen consolidado de Subsidios, Agenda (realizadas vs. pendientes),
- * Declaraciones de Interés y el historial cronológico completo de solicitudes.
+ * Optimizada para escritorio (tabla) y celular (tarjetas táctiles y filtros compactos).
  */
 export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = null }) {
+    const currentYear = new Date().getFullYear();
     const [modo, setModo] = useState('beneficiario'); // 'beneficiario' | 'localidad'
+    const [soloAnioActual, setSoloAnioActual] = useState(false);
 
     // Estados modo Beneficiario
     const [query, setQuery] = useState('');
@@ -79,9 +80,7 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
         try {
             const lista = await auditorService.buscarBeneficiarios(query.trim());
             setCandidatos(lista || []);
-            if (lista && lista.length === 1) {
-                await cargarBeneficiario(lista[0].id);
-            } else if (lista && lista.length > 0 && lista[0].encontradoPorOrden) {
+            if (lista && (lista.length === 1 || (lista.length > 0 && lista[0].encontradoPorOrden))) {
                 await cargarBeneficiario(lista[0].id);
             }
         } catch (err) {
@@ -119,6 +118,11 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
         }
     };
 
+    const filtrarPorAnioSiAplica = (lista = []) => {
+        if (!soloAnioActual) return lista;
+        return lista.filter(s => s.entryDate && String(s.entryDate).startsWith(String(currentYear)));
+    };
+
     const handleExportarHistorial = (titulo, solicitudes) => {
         if (!solicitudes || solicitudes.length === 0) return;
         const rows = solicitudes.map(s => ({
@@ -153,14 +157,13 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
         const otros = resumen.otros || {};
 
         return (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {/* Subsidios */}
-                <div className="bg-gray-900/70 border border-emerald-500/25 rounded-2xl p-5 space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div className="bg-gray-900/70 border border-emerald-500/25 rounded-2xl p-4 sm:p-5 space-y-1.5">
                     <div className="flex items-center justify-between">
                         <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">Subsidios</span>
                         <DollarSign className="h-4 w-4 text-emerald-400" />
                     </div>
-                    <div className="text-2xl font-black text-white">{formatCurrency(sub.montoTotalOtorgado)}</div>
+                    <div className="text-xl sm:text-2xl font-black text-white">{formatCurrency(sub.montoTotalOtorgado)}</div>
                     <div className="text-xs text-gray-400 flex flex-wrap gap-2">
                         <span className="text-emerald-300 font-semibold">{sub.aprobados || 0} aprob.</span>
                         <span>·</span>
@@ -173,14 +176,13 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                     </div>
                 </div>
 
-                {/* Agenda */}
-                <div className="bg-gray-900/70 border border-indigo-500/25 rounded-2xl p-5 space-y-2">
+                <div className="bg-gray-900/70 border border-indigo-500/25 rounded-2xl p-4 sm:p-5 space-y-1.5">
                     <div className="flex items-center justify-between">
                         <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">Agenda / Reuniones</span>
                         <CalendarDays className="h-4 w-4 text-indigo-400" />
                     </div>
-                    <div className="text-2xl font-black text-white">{ag.total || 0}</div>
-                    <div className="flex items-center gap-3 text-xs">
+                    <div className="text-xl sm:text-2xl font-black text-white">{ag.total || 0}</div>
+                    <div className="flex flex-wrap items-center gap-3 text-xs">
                         <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold">
                             <CheckCircle2 className="h-3.5 w-3.5" /> {ag.realizadas || 0} realizadas
                         </span>
@@ -190,13 +192,12 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                     </div>
                 </div>
 
-                {/* Declaraciones de Interés */}
-                <div className="bg-gray-900/70 border border-purple-500/25 rounded-2xl p-5 space-y-2">
+                <div className="bg-gray-900/70 border border-purple-500/25 rounded-2xl p-4 sm:p-5 space-y-1.5">
                     <div className="flex items-center justify-between">
                         <span className="text-xs font-bold uppercase tracking-wider text-purple-400">Declaraciones de Interés</span>
                         <Award className="h-4 w-4 text-purple-400" />
                     </div>
-                    <div className="text-2xl font-black text-white">{dec.total || 0}</div>
+                    <div className="text-xl sm:text-2xl font-black text-white">{dec.total || 0}</div>
                     <div className="text-xs text-gray-400 flex items-center gap-2">
                         <span className="text-emerald-300 font-semibold">{dec.aprobadas || 0} aprobadas</span>
                         <span>·</span>
@@ -204,15 +205,14 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                     </div>
                 </div>
 
-                {/* Otros / Resumen Total */}
-                <div className="bg-gray-900/70 border border-gray-700 rounded-2xl p-5 space-y-2">
+                <div className="bg-gray-900/70 border border-gray-700 rounded-2xl p-4 sm:p-5 space-y-1.5">
                     <div className="flex items-center justify-between">
                         <span className="text-xs font-bold uppercase tracking-wider text-gray-300">
                             {extraBeneficiariosUnicos !== null ? 'Total Territorial' : 'Otros / Gestiones'}
                         </span>
                         <FolderKanban className="h-4 w-4 text-gray-400" />
                     </div>
-                    <div className="text-2xl font-black text-white">
+                    <div className="text-xl sm:text-2xl font-black text-white">
                         {extraBeneficiariosUnicos !== null ? `${resumen.totalSolicitudes || 0} sol.` : (otros.total || 0)}
                     </div>
                     <div className="text-xs text-gray-400">
@@ -223,138 +223,195 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                         )}
                     </div>
                     <div className="text-[10px] text-gray-500">
-                        Preparado para futuros módulos de Proyectos y Gestiones
+                        Preparado para Proyectos y Gestiones
                     </div>
                 </div>
             </div>
         );
     };
 
-    const renderTablaSolicitudes = (solicitudes, tituloExport) => (
-        <div className="bg-gray-900/70 border border-gray-800 rounded-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-gray-800 flex flex-wrap items-center justify-between gap-3">
-                <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                    <FileText className="h-4 w-4 text-indigo-400" />
-                    Historial de Solicitudes ({solicitudes.length})
-                </h4>
-                {solicitudes.length > 0 && (
-                    <button
-                        type="button"
-                        onClick={() => handleExportarHistorial(tituloExport, solicitudes)}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
-                    >
-                        <Download className="h-3.5 w-3.5" /> Exportar Excel
-                    </button>
-                )}
-            </div>
-            {solicitudes.length === 0 ? (
-                <div className="p-8 text-center text-sm text-gray-500">
-                    No se registran solicitudes para este criterio.
+    const renderTablaSolicitudes = (rawSolicitudes, tituloExport) => {
+        const solicitudes = filtrarPorAnioSiAplica(rawSolicitudes);
+        return (
+            <div className="bg-gray-900/70 border border-gray-800 rounded-2xl overflow-hidden">
+                <div className="px-4 sm:px-5 py-3.5 border-b border-gray-800 flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-indigo-400" />
+                        Historial ({solicitudes.length})
+                    </h4>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setSoloAnioActual(prev => !prev)}
+                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors ${
+                                soloAnioActual
+                                    ? 'bg-indigo-600/25 border-indigo-500 text-indigo-200'
+                                    : 'bg-gray-800 border-gray-700 text-gray-400 hover:text-white'
+                            }`}
+                        >
+                            {soloAnioActual ? `Solo ${currentYear}` : 'Todo el histórico'}
+                        </button>
+                        {solicitudes.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => handleExportarHistorial(tituloExport, solicitudes)}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                            >
+                                <Download className="h-3.5 w-3.5" /> Excel
+                            </button>
+                        )}
+                    </div>
                 </div>
-            ) : (
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                        <thead className="bg-gray-950/60 text-gray-400 uppercase text-[10px] tracking-wider">
-                            <tr>
-                                <th className="px-4 py-3">Orden</th>
-                                <th className="px-4 py-3">Fecha</th>
-                                {modo === 'localidad' && <th className="px-4 py-3">Beneficiario</th>}
-                                <th className="px-4 py-3">Categoría</th>
-                                <th className="px-4 py-3">Descripción</th>
-                                <th className="px-4 py-3">Monto</th>
-                                <th className="px-4 py-3">Estado</th>
-                                <th className="px-4 py-3">Responsable</th>
-                                <th className="px-4 py-3 text-right">Detalle</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-800/70">
+                {solicitudes.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-gray-500">
+                        No se registran solicitudes para este criterio.
+                    </div>
+                ) : (
+                    <>
+                        {/* Vista móvil: tarjetas táctiles */}
+                        <div className="md:hidden divide-y divide-gray-800/70">
                             {solicitudes.map(s => (
-                                <tr key={s.id} className="hover:bg-gray-800/40 transition-colors">
-                                    <td className="px-4 py-3 font-mono font-bold text-indigo-400">#{s.id}</td>
-                                    <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{s.entryDate || '-'}</td>
-                                    {modo === 'localidad' && (
-                                        <td className="px-4 py-3">
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    if (s.beneficiarioId) {
-                                                        setModo('beneficiario');
-                                                        cargarBeneficiario(s.beneficiarioId);
-                                                    }
-                                                }}
-                                                className="font-semibold text-white hover:text-indigo-400 text-left cursor-pointer"
-                                            >
-                                                {s.beneficiarioNombre}
-                                            </button>
-                                        </td>
-                                    )}
-                                    <td className="px-4 py-3">
-                                        <span className="px-2 py-0.5 rounded-md bg-gray-800 border border-gray-700 text-gray-200 font-semibold">
-                                            {s.categoria}
-                                        </span>
-                                    </td>
-                                    <td className="px-4 py-3 text-gray-300 max-w-xs truncate" title={s.description || ''}>
-                                        {s.description || '-'}
-                                    </td>
-                                    <td className="px-4 py-3 font-semibold text-emerald-300 whitespace-nowrap">
-                                        {s.amount ? formatCurrency(s.amount) : '-'}
-                                    </td>
-                                    <td className="px-4 py-3">
+                                <div
+                                    key={s.id}
+                                    onClick={() => onVerSolicitud && onVerSolicitud(s.id)}
+                                    className="p-4 space-y-2 active:bg-gray-800/60 cursor-pointer"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-mono font-black text-xs text-indigo-400">#{s.id}</span>
+                                            <span className="px-2 py-0.5 rounded bg-gray-800 text-gray-200 text-[10px] font-bold">
+                                                {s.categoria}
+                                            </span>
+                                        </div>
                                         <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${statusBadgeClass(s.status)}`}>
                                             {s.status || '-'}
                                         </span>
-                                    </td>
-                                    <td className="px-4 py-3 text-gray-300">{s.responsableNombre}</td>
-                                    <td className="px-4 py-3 text-right">
-                                        <button
-                                            type="button"
-                                            onClick={() => onVerSolicitud && onVerSolicitud(s.id)}
-                                            className="p-1.5 rounded-lg bg-gray-800 hover:bg-indigo-600 text-gray-300 hover:text-white transition-colors cursor-pointer"
-                                            title="Ver detalle completo e historial"
-                                        >
-                                            <Eye className="h-3.5 w-3.5" />
-                                        </button>
-                                    </td>
-                                </tr>
+                                    </div>
+                                    {modo === 'localidad' && (
+                                        <div className="font-bold text-sm text-white">{s.beneficiarioNombre}</div>
+                                    )}
+                                    {s.description && (
+                                        <p className="text-xs text-gray-300 line-clamp-2">{s.description}</p>
+                                    )}
+                                    <div className="flex items-center justify-between text-[11px] text-gray-400 pt-1">
+                                        <span>{s.entryDate || '-'} · {s.responsableNombre}</span>
+                                        {s.amount ? (
+                                            <span className="font-bold text-emerald-300">{formatCurrency(s.amount)}</span>
+                                        ) : (
+                                            <span className="text-indigo-400 font-bold flex items-center gap-1">
+                                                <Eye className="h-3 w-3" /> Detalle
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
                             ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
-        </div>
-    );
+                        </div>
+
+                        {/* Vista escritorio: tabla */}
+                        <div className="hidden md:block overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                                <thead className="bg-gray-950/60 text-gray-400 uppercase text-[10px] tracking-wider">
+                                    <tr>
+                                        <th className="px-4 py-3">Orden</th>
+                                        <th className="px-4 py-3">Fecha</th>
+                                        {modo === 'localidad' && <th className="px-4 py-3">Beneficiario</th>}
+                                        <th className="px-4 py-3">Categoría</th>
+                                        <th className="px-4 py-3">Descripción</th>
+                                        <th className="px-4 py-3">Monto</th>
+                                        <th className="px-4 py-3">Estado</th>
+                                        <th className="px-4 py-3">Responsable</th>
+                                        <th className="px-4 py-3 text-right">Detalle</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-gray-800/70">
+                                    {solicitudes.map(s => (
+                                        <tr key={s.id} className="hover:bg-gray-800/40 transition-colors">
+                                            <td className="px-4 py-3 font-mono font-bold text-indigo-400">#{s.id}</td>
+                                            <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{s.entryDate || '-'}</td>
+                                            {modo === 'localidad' && (
+                                                <td className="px-4 py-3">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            if (s.beneficiarioId) {
+                                                                setModo('beneficiario');
+                                                                cargarBeneficiario(s.beneficiarioId);
+                                                            }
+                                                        }}
+                                                        className="font-semibold text-white hover:text-indigo-400 text-left cursor-pointer"
+                                                    >
+                                                        {s.beneficiarioNombre}
+                                                    </button>
+                                                </td>
+                                            )}
+                                            <td className="px-4 py-3">
+                                                <span className="px-2 py-0.5 rounded-md bg-gray-800 border border-gray-700 text-gray-200 font-semibold">
+                                                    {s.categoria}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3 text-gray-300 max-w-xs truncate" title={s.description || ''}>
+                                                {s.description || '-'}
+                                            </td>
+                                            <td className="px-4 py-3 font-semibold text-emerald-300 whitespace-nowrap">
+                                                {s.amount ? formatCurrency(s.amount) : '-'}
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${statusBadgeClass(s.status)}`}>
+                                                    {s.status || '-'}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3 text-gray-300">{s.responsableNombre}</td>
+                                            <td className="px-4 py-3 text-right">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onVerSolicitud && onVerSolicitud(s.id)}
+                                                    className="p-1.5 rounded-lg bg-gray-800 hover:bg-indigo-600 text-gray-300 hover:text-white transition-colors cursor-pointer"
+                                                    title="Ver detalle completo e historial"
+                                                >
+                                                    <Eye className="h-3.5 w-3.5" />
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </>
+                )}
+            </div>
+        );
+    };
 
     return (
-        <div className="space-y-6" data-testid="auditor-tab-historial">
-            {/* Selector de modo: Persona/Institución vs Localidad */}
-            <div className="bg-gray-800/60 border border-gray-700/80 rounded-2xl p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="inline-flex bg-gray-900 p-1 rounded-xl border border-gray-800">
+        <div className="space-y-5 sm:space-y-6" data-testid="auditor-tab-historial">
+            <div className="bg-gray-800/60 border border-gray-700/80 rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="grid grid-cols-2 sm:inline-flex bg-gray-900 p-1 rounded-xl border border-gray-800 w-full sm:w-auto">
                         <button
                             type="button"
                             data-testid="modo-beneficiario"
                             onClick={() => setModo('beneficiario')}
-                            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                            className={`px-3 sm:px-4 py-2.5 sm:py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                                 modo === 'beneficiario' ? 'bg-indigo-600 text-white shadow' : 'text-gray-400 hover:text-white'
                             }`}
                         >
-                            <User className="h-3.5 w-3.5" /> Persona / Institución
+                            <User className="h-3.5 w-3.5 shrink-0" /> Beneficiario
                         </button>
                         <button
                             type="button"
                             data-testid="modo-localidad"
                             onClick={() => setModo('localidad')}
-                            className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                            className={`px-3 sm:px-4 py-2.5 sm:py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                                 modo === 'localidad' ? 'bg-indigo-600 text-white shadow' : 'text-gray-400 hover:text-white'
                             }`}
                         >
-                            <MapPin className="h-3.5 w-3.5" /> Por Localidad
+                            <MapPin className="h-3.5 w-3.5 shrink-0" /> Localidad
                         </button>
                     </div>
                     <p className="text-xs text-gray-400">
                         {modo === 'beneficiario'
-                            ? 'Buscá por Nombre, Institución, DNI o N° de Orden para ver todo su historial.'
-                            : 'Seleccioná una localidad (y barrio opcional) para auditar su historial territorial.'}
+                            ? 'Buscá por Nombre, Institución, DNI o N° de Orden.'
+                            : 'Seleccioná una localidad y barrio para ver su historial.'}
                     </p>
                 </div>
 
@@ -367,7 +424,7 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                                 data-testid="input-buscar-beneficiario"
                                 value={query}
                                 onChange={(e) => setQuery(e.target.value)}
-                                placeholder="Nombre de persona o institución, DNI o N° de orden (ej: 513)..."
+                                placeholder="Nombre, institución, DNI o N° orden..."
                                 className="w-full bg-gray-900 border border-gray-700 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-gray-500 focus:ring-2 focus:ring-indigo-500 outline-none"
                             />
                         </div>
@@ -375,7 +432,7 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                             type="submit"
                             data-testid="btn-buscar-beneficiario"
                             disabled={buscando}
-                            className="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
+                            className="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all min-h-[42px]"
                         >
                             {buscando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
                             Buscar
@@ -425,13 +482,12 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                     </div>
                 )}
 
-                {/* Lista de coincidencias de beneficiarios */}
                 {modo === 'beneficiario' && busquedaEjecutada && candidatos.length > 0 && (
                     <div className="pt-2 space-y-2">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                            Coincidencias encontradas ({candidatos.length}) — hacé clic para ver el historial:
+                            Coincidencias ({candidatos.length}) — tocá para ver historial:
                         </p>
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
                             {candidatos.map(c => (
                                 <button
                                     key={c.id}
@@ -450,7 +506,7 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                                             {c.totalSolicitudes} sol.
                                         </span>
                                     </div>
-                                    <div className="text-[11px] text-gray-400 mt-1 flex items-center gap-2 truncate">
+                                    <div className="text-[11px] text-gray-400 mt-1 flex flex-wrap items-center gap-1.5">
                                         <span>{c.type}</span>
                                         {c.dni && <span>· DNI {c.dni}</span>}
                                         {c.encontradoPorOrden && (
@@ -467,33 +523,31 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                 )}
             </div>
 
-            {/* Vista detalle del Beneficiario */}
             {modo === 'beneficiario' && cargandoDetalle && (
                 <div className="flex items-center justify-center p-12 text-gray-400 gap-2">
-                    <Loader2 className="h-5 w-5 animate-spin text-indigo-400" /> Cargando historial del beneficiario...
+                    <Loader2 className="h-5 w-5 animate-spin text-indigo-400" /> Cargando historial...
                 </div>
             )}
 
             {modo === 'beneficiario' && !cargandoDetalle && detalleBeneficiario && (
-                <div className="space-y-5" data-testid="detalle-beneficiario-auditor">
-                    {/* Ficha del Beneficiario */}
-                    <div className="bg-gray-800/70 border border-gray-700 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
-                        <div className="flex items-center gap-4 min-w-0">
-                            <div className="p-3 rounded-2xl bg-indigo-500/15 text-indigo-400 shrink-0">
+                <div className="space-y-4 sm:space-y-5" data-testid="detalle-beneficiario-auditor">
+                    <div className="bg-gray-800/70 border border-gray-700 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start sm:items-center gap-3 min-w-0">
+                            <div className="p-2.5 sm:p-3 rounded-2xl bg-indigo-500/15 text-indigo-400 shrink-0">
                                 {detalleBeneficiario.beneficiario.type === 'Institucional'
-                                    ? <Building2 className="h-6 w-6" />
-                                    : <User className="h-6 w-6" />}
+                                    ? <Building2 className="h-5 w-5 sm:h-6 sm:w-6" />
+                                    : <User className="h-5 w-5 sm:h-6 sm:w-6" />}
                             </div>
                             <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="text-lg font-black text-white truncate">
+                                    <h3 className="text-base sm:text-lg font-black text-white break-words">
                                         {detalleBeneficiario.beneficiario.name}
                                     </h3>
                                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
                                         {detalleBeneficiario.beneficiario.type}
                                     </span>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-4 text-xs text-gray-400 mt-1">
+                                <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 mt-1">
                                     {detalleBeneficiario.beneficiario.dni && (
                                         <span className="flex items-center gap-1"><CreditCard className="h-3.5 w-3.5" /> {detalleBeneficiario.beneficiario.dni}</span>
                                     )}
@@ -504,9 +558,9 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                                 </div>
                             </div>
                         </div>
-                        <div className="text-right">
-                            <div className="text-2xl font-black text-white">{detalleBeneficiario.resumen.totalSolicitudes}</div>
-                            <div className="text-[11px] text-gray-400 uppercase font-bold">Solicitudes totales</div>
+                        <div className="flex sm:flex-col items-baseline sm:items-end justify-between border-t sm:border-t-0 border-gray-700/60 pt-2 sm:pt-0">
+                            <div className="text-[11px] text-gray-400 uppercase font-bold sm:order-2">Solicitudes totales</div>
+                            <div className="text-xl sm:text-2xl font-black text-white sm:order-1">{detalleBeneficiario.resumen.totalSolicitudes}</div>
                         </div>
                     </div>
 
@@ -515,15 +569,14 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                 </div>
             )}
 
-            {/* Vista detalle de Localidad */}
             {modo === 'localidad' && cargandoLocalidad && (
                 <div className="flex items-center justify-center p-12 text-gray-400 gap-2">
-                    <Loader2 className="h-5 w-5 animate-spin text-indigo-400" /> Cargando resumen de localidad...
+                    <Loader2 className="h-5 w-5 animate-spin text-indigo-400" /> Cargando localidad...
                 </div>
             )}
 
             {modo === 'localidad' && !cargandoLocalidad && detalleLocalidad && (
-                <div className="space-y-5" data-testid="detalle-localidad-auditor">
+                <div className="space-y-4 sm:space-y-5" data-testid="detalle-localidad-auditor">
                     {renderTarjetasResumen(detalleLocalidad.resumen, detalleLocalidad.resumen.beneficiariosUnicos)}
                     {renderTablaSolicitudes(
                         detalleLocalidad.solicitudes,

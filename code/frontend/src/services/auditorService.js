@@ -4,6 +4,11 @@ import api from '../config/axios';
  * Servicio HTTP para las consultas especializadas del Panel de Auditoría y Control.
  */
 const auditorService = {
+    getAniosDisponibles: async () => {
+        const res = await api.get('/api/auditor/anios-disponibles');
+        return res.data;
+    },
+
     buscarBeneficiarios: async (q) => {
         const res = await api.get('/api/auditor/buscar-beneficiarios', { params: { q } });
         return res.data;
@@ -20,8 +25,10 @@ const auditorService = {
         return res.data;
     },
 
-    getEquipoYTiempos: async (daysThreshold = 14) => {
-        const res = await api.get('/api/auditor/equipo-tiempos', { params: { daysThreshold } });
+    getEquipoYTiempos: async (daysThreshold = 14, year = null) => {
+        const params = { daysThreshold };
+        if (year && year !== 'ALL') params.year = year;
+        const res = await api.get('/api/auditor/equipo-tiempos', { params });
         return res.data;
     },
 
