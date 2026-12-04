@@ -25,6 +25,7 @@ public class SolicitudController {
     public ResponseEntity<org.springframework.data.domain.Page<Solicitud>> getAllSolicitudes(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) String orderIds,
             @RequestParam(required = false) String responsableId,
             @RequestParam(required = false) String locationId,
             @RequestParam(required = false) String origin,
@@ -41,7 +42,7 @@ public class SolicitudController {
                 sortParams[0]
         ));
         
-        return ResponseEntity.ok(solicitudService.getAllSolicitudes(status, search, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, pageable));
+        return ResponseEntity.ok(solicitudService.getAllSolicitudes(status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, pageable));
     }
 
     @GetMapping("/config/{configId}")
@@ -49,6 +50,7 @@ public class SolicitudController {
             @PathVariable Long configId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) String orderIds,
             @RequestParam(required = false) String responsableId,
             @RequestParam(required = false) String locationId,
             @RequestParam(required = false) String origin,
@@ -65,7 +67,7 @@ public class SolicitudController {
                 sortParams[0]
         ));
         
-        return ResponseEntity.ok(solicitudService.getSolicitudesByConfig(configId, status, search, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, pageable));
+        return ResponseEntity.ok(solicitudService.getSolicitudesByConfig(configId, status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, pageable));
     }
 
     @GetMapping("/{id}")
@@ -225,25 +227,27 @@ public class SolicitudController {
     @GetMapping("/stats")
     public ResponseEntity<java.util.Map<String, Object>> getSolicitudStats(
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) String orderIds,
             @RequestParam(required = false) String responsableId,
             @RequestParam(required = false) String locationId,
             @RequestParam(required = false) String origin,
             @RequestParam(required = false) String tipoPedido,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateTo) {
-        return ResponseEntity.ok(solicitudService.getSolicitudStats(null, search, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
+        return ResponseEntity.ok(solicitudService.getSolicitudStats(null, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
     }
 
     @GetMapping("/config/{configId}/stats")
     public ResponseEntity<java.util.Map<String, Object>> getSolicitudStatsByConfig(
             @PathVariable Long configId,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) String orderIds,
             @RequestParam(required = false) String responsableId,
             @RequestParam(required = false) String locationId,
             @RequestParam(required = false) String origin,
             @RequestParam(required = false) String tipoPedido,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateTo) {
-        return ResponseEntity.ok(solicitudService.getSolicitudStats(configId, search, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
+        return ResponseEntity.ok(solicitudService.getSolicitudStats(configId, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
     }
 }

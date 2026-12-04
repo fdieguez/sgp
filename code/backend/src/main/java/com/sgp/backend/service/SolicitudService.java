@@ -54,31 +54,43 @@ public class SolicitudService {
     }
 
     public org.springframework.data.domain.Page<Solicitud> getAllSolicitudes(String status, String search, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido, org.springframework.data.domain.Pageable pageable) {
-        org.springframework.data.jpa.domain.Specification<Solicitud> spec = buildSpecification(status, search, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido);
+        return getAllSolicitudes(status, search, null, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, pageable);
+    }
+
+    public org.springframework.data.domain.Page<Solicitud> getAllSolicitudes(String status, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido, org.springframework.data.domain.Pageable pageable) {
+        org.springframework.data.jpa.domain.Specification<Solicitud> spec = buildSpecification(status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido);
         return solicitudRepository.findAll(spec, pageable);
     }
 
     public org.springframework.data.domain.Page<Solicitud> getSolicitudesByConfig(Long configId, String status, String search, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, org.springframework.data.domain.Pageable pageable) {
-        return getSolicitudesByConfig(configId, status, search, responsableId, locationId, origin, dateFrom, dateTo, null, pageable);
+        return getSolicitudesByConfig(configId, status, search, null, responsableId, locationId, origin, dateFrom, dateTo, null, pageable);
     }
 
     public org.springframework.data.domain.Page<Solicitud> getSolicitudesByConfig(Long configId, String status, String search, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido, org.springframework.data.domain.Pageable pageable) {
+        return getSolicitudesByConfig(configId, status, search, null, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, pageable);
+    }
+
+    public org.springframework.data.domain.Page<Solicitud> getSolicitudesByConfig(Long configId, String status, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido, org.springframework.data.domain.Pageable pageable) {
         org.springframework.data.jpa.domain.Specification<Solicitud> baseSpec = org.springframework.data.jpa.domain.Specification
                 .where((root, query, cb) -> cb.equal(root.get("sheetsConfig").get("id"), configId));
-        org.springframework.data.jpa.domain.Specification<Solicitud> spec = baseSpec.and(buildSpecification(status, search, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
+        org.springframework.data.jpa.domain.Specification<Solicitud> spec = baseSpec.and(buildSpecification(status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
         return solicitudRepository.findAll(spec, pageable);
     }
 
     public java.util.Map<String, Object> getSolicitudStats(Long configId, String search, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo) {
-        return getSolicitudStats(configId, search, responsableId, locationId, origin, dateFrom, dateTo, null);
+        return getSolicitudStats(configId, search, null, responsableId, locationId, origin, dateFrom, dateTo, null);
     }
 
     public java.util.Map<String, Object> getSolicitudStats(Long configId, String search, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido) {
+        return getSolicitudStats(configId, search, null, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido);
+    }
+
+    public java.util.Map<String, Object> getSolicitudStats(Long configId, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido) {
         org.springframework.data.jpa.domain.Specification<Solicitud> spec = org.springframework.data.jpa.domain.Specification.where(null);
         if (configId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("sheetsConfig").get("id"), configId));
         }
-        spec = spec.and(buildSpecification(null, search, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
+        spec = spec.and(buildSpecification(null, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
         
         List<Solicitud> allMatching = solicitudRepository.findAll(spec);
         
@@ -127,7 +139,7 @@ public class SolicitudService {
         return ids;
     }
 
-    private org.springframework.data.jpa.domain.Specification<Solicitud> buildSpecification(String status, String search, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido) {
+    private org.springframework.data.jpa.domain.Specification<Solicitud> buildSpecification(String status, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido) {
         org.springframework.data.jpa.domain.Specification<Solicitud> spec = org.springframework.data.jpa.domain.Specification.where(null);
 
         List<String> statusList = splitCsv(status);
@@ -135,12 +147,39 @@ public class SolicitudService {
             spec = spec.and((root, query, cb) -> root.get("status").in(statusList));
         }
 
-        if (search != null && !search.isEmpty()) {
-            String likePattern = "%" + search.toLowerCase() + "%";
-            spec = spec.and((root, query, cb) -> cb.or(
-                    cb.like(cb.lower(root.get("description")), likePattern),
-                    cb.like(cb.lower(root.get("person").get("name")), likePattern),
-                    cb.like(cb.lower(root.get("id").as(String.class)), likePattern)));
+        // Búsqueda unívoca por uno o varios números de orden exactos (separados por coma, espacio o punto y coma)
+        if (orderIds != null && !orderIds.isBlank()) {
+            List<Long> parsedOrderIds = new java.util.ArrayList<>();
+            for (String token : orderIds.split("[,;\\s]+")) {
+                String cleaned = token.trim().replaceAll("^#", "");
+                if (!cleaned.isEmpty()) {
+                    try {
+                        parsedOrderIds.add(Long.parseLong(cleaned));
+                    } catch (NumberFormatException ignored) {
+                        // Ignorar tokens no numéricos
+                    }
+                }
+            }
+            if (parsedOrderIds.isEmpty()) {
+                spec = spec.and((root, query, cb) -> cb.disjunction());
+            } else {
+                spec = spec.and((root, query, cb) -> root.get("id").in(parsedOrderIds));
+            }
+        }
+
+        // Búsqueda general sobre descripción, beneficiario (nombre/DNI), localidad y N° de orden
+        if (search != null && !search.trim().isEmpty()) {
+            String likePattern = "%" + search.trim().toLowerCase() + "%";
+            spec = spec.and((root, query, cb) -> {
+                jakarta.persistence.criteria.Join<Object, Object> personJoin = root.join("person", jakarta.persistence.criteria.JoinType.LEFT);
+                jakarta.persistence.criteria.Join<Object, Object> locSearchJoin = root.join("location", jakarta.persistence.criteria.JoinType.LEFT);
+                return cb.or(
+                        cb.like(cb.lower(root.get("description")), likePattern),
+                        cb.like(cb.lower(personJoin.get("name")), likePattern),
+                        cb.like(cb.lower(personJoin.get("dni")), likePattern),
+                        cb.like(cb.lower(locSearchJoin.get("name")), likePattern),
+                        cb.like(cb.lower(root.get("id").as(String.class)), likePattern));
+            });
         }
 
         List<Long> respIds = splitCsvLongs(responsableId);
