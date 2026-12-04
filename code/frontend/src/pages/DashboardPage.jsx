@@ -6,6 +6,10 @@ import CreateConfigModal from '../components/CreateConfigModal';
 import SolicitudModal from '../components/SolicitudModal';
 import Navbar from '../components/Navbar';
 import dashboardService from '../services/dashboardService';
+import AuditorHistorialTab from '../components/auditor/AuditorHistorialTab';
+import AuditorEquipoTab from '../components/auditor/AuditorEquipoTab';
+import AuditorInformeTab from '../components/auditor/AuditorInformeTab';
+import AuditorListadoCompleto from '../components/auditor/AuditorListadoCompleto';
 import {
     LayoutDashboard,
     FileSpreadsheet,
@@ -60,6 +64,8 @@ export default function DashboardPage() {
     const [selectedSolicitud, setSelectedSolicitud] = useState(null);
     const [isSolicitudModalOpen, setIsSolicitudModalOpen] = useState(false);
     const [productivityTab, setProductivityTab] = useState('cargas');
+    const [auditorTab, setAuditorTab] = useState('resumen');
+    const [selectedBeneficiarioId, setSelectedBeneficiarioId] = useState(null);
     const [dailyDaysRange, setDailyDaysRange] = useState(14);
 
     const isAuditor = user?.role === 'AUDITOR';
@@ -171,6 +177,20 @@ export default function DashboardPage() {
         setIsSolicitudModalOpen(true);
         setShowResultsDropdown(false);
         setSearchQuery('');
+    };
+
+    // Abre el modal de detalle e historial en modo solo lectura a partir del ID de solicitud
+    const handleVerSolicitudById = async (solicitudId) => {
+        if (!solicitudId) return;
+        try {
+            const res = await api.get(`/api/solicitudes/${solicitudId}`);
+            if (res.data) {
+                setSelectedSolicitud(res.data);
+                setIsSolicitudModalOpen(true);
+            }
+        } catch (err) {
+            console.error('Error al cargar detalle de solicitud:', err);
+        }
     };
 
     const COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#a855f7', '#06b6d4', '#3b82f6'];
@@ -808,7 +828,55 @@ export default function DashboardPage() {
                         <RefreshCw className="h-8 w-8 animate-spin text-indigo-500" />
                     </div>
                 ) : isAuditor ? (
-                    renderAuditorView()
+                    <div className="space-y-6">
+                        {/* Barra de navegación de pestañas del Panel de Auditoría */}
+                        <div className="bg-gray-800/70 border border-gray-700/80 p-1.5 rounded-2xl flex flex-wrap gap-1.5 print:hidden" data-testid="auditor-tabs-nav">
+                            {[
+                                { id: 'resumen', label: 'Resumen y Listado' },
+                                { id: 'historial', label: 'Beneficiarios y Localidades' },
+                                { id: 'equipo', label: 'Equipo y Tiempos' },
+                                { id: 'informe', label: 'Informe Gerencial y Subsidios' }
+                            ].map(tab => (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    data-testid={`auditor-nav-${tab.id}`}
+                                    onClick={() => setAuditorTab(tab.id)}
+                                    className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                                        auditorTab === tab.id
+                                            ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/30'
+                                            : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
+                                    }`}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {auditorTab === 'resumen' && (
+                            <div className="space-y-8">
+                                {renderAuditorView()}
+                                <AuditorListadoCompleto onVerSolicitud={handleVerSolicitudById} />
+                            </div>
+                        )}
+                        {auditorTab === 'historial' && (
+                            <AuditorHistorialTab
+                                onVerSolicitud={handleVerSolicitudById}
+                                initialPersonId={selectedBeneficiarioId}
+                            />
+                        )}
+                        {auditorTab === 'equipo' && (
+                            <AuditorEquipoTab onVerSolicitud={handleVerSolicitudById} />
+                        )}
+                        {auditorTab === 'informe' && (
+                            <AuditorInformeTab
+                                onVerBeneficiario={(personId) => {
+                                    setSelectedBeneficiarioId(personId);
+                                    setAuditorTab('historial');
+                                }}
+                            />
+                        )}
+                    </div>
                 ) : (
                     <div className="space-y-8">
                         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
