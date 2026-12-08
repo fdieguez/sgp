@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import TicketSeguimiento from './TicketSeguimiento';
 import PersonAutocomplete from './PersonAutocomplete';
 import { maskArgentinaPhoneInput, normalizeArgentinaPhone } from '../utils/phoneUtils';
+import { canUserTakeSolicitud, parseZones } from '../utils/zoneUtils';
 
 // Función de ayuda para formatear cualquier tipo de fecha a "yyyy-MM-dd" de forma segura
 const formatDateISO = (dateVal) => {
@@ -52,10 +53,7 @@ const DEFAULT_CITIES = [
 export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData, configId, cachedLocations = [], openApproveOnMount = false, initialTab = 'detalles' }) {
     const { user } = useAuth();
     const isResponsable = user?.role === 'RESPONSABLE' || user?.role === 'RESOLUTOR';
-    const userZones = (user?.responsable?.zone || user?.zone || '')
-        .split(',')
-        .map(z => z.trim())
-        .filter(Boolean);
+    const userZones = parseZones(user?.responsable?.zone || user?.zone);
     const hasMultipleUserZones = isResponsable && userZones.length > 1;
     const isReadOnly = user?.role === 'AUDITOR';
     const canSuggestResolutor = user?.role === 'RESPONSABLE';
@@ -87,12 +85,7 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
     // Condición de autorización para seleccionar/ver la opción 'Consideración' (Administrador, Responsable o Resolutor de Subsidio, o si ya está en consideración).
     // Se desplaza esta declaración después de formData para evitar ReferenceError por acceso previo a la inicialización de formData.
     const canPonerConsideracion = user?.role === 'ADMINISTRADOR' || user?.role === 'ADMIN' || user?.role === 'RESPONSABLE' || isResolutorSubsidio === true || formData.status === 'consideracion';
-    const canTomar = Boolean(
-        formData.id && !formData.responsableId &&
-        (user?.role === 'RESPONSABLE' || user?.role === 'ADMINISTRADOR' || user?.role === 'ADMIN') &&
-        (!formData.zone || !user?.zone || user?.role?.includes('ADMIN') ||
-         user.zone.split(',').map(z => z.trim().toLowerCase()).includes(formData.zone.trim().toLowerCase()))
-    );
+    const canTomar = canUserTakeSolicitud(user, formData);
     const isSubsidio = (formData.type && formData.type.toUpperCase().includes('SUBSIDIO')) || (formData.assignments || []).some(a => a.tipoResolucion && a.tipoResolucion.toUpperCase().includes('SUBSIDIO'));
     // El DNI del solicitante no es obligatorio para entidades institucionales ni para subsidios exclusivamente en especie
     const isInstitucional = (formData.person?.type || '').trim().toLowerCase() === 'institucional';

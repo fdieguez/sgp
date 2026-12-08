@@ -49,6 +49,7 @@ import AsociarPlanillaModal from '../components/AsociarPlanillaModal';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
 import Navbar from '../components/Navbar';
 import { normalizeArgentinaPhone } from '../utils/phoneUtils';
+import { canUserTakeSolicitud } from '../utils/zoneUtils';
 import toast from 'react-hot-toast';
 
 // --- Funciones de ayuda ---
@@ -1962,7 +1963,7 @@ export default function ProjectDetailsPage() {
                                                             </button>
                                                         )}
                                                         {/* Botón Tomar Solicitud */}
-                                                        {!s.responsable && (user?.role === 'RESPONSABLE' || user?.role === 'ADMINISTRADOR' || user?.role === 'ADMIN') && (!s.zone || !user?.zone || s.zone.toLowerCase() === user?.zone.toLowerCase() || user?.role?.includes('ADMIN')) && (
+                                                        {canUserTakeSolicitud(user, s) && (
                                                             <button onClick={() => handleTomarSolicitud(s.id)} title="Tomar Solicitud (Asignármela)" className="p-1.5 hover:bg-emerald-600 bg-emerald-900/40 rounded text-emerald-400 hover:text-white transition-colors">
                                                                 <UserCheck className="h-4 w-4" />
                                                             </button>
@@ -2062,7 +2063,7 @@ export default function ProjectDetailsPage() {
                                                             </button>
                                                         )}
                                                         {/* Botón Tomar Solicitud */}
-                                                        {!s.responsable && (user?.role === 'RESPONSABLE' || user?.role === 'ADMINISTRADOR' || user?.role === 'ADMIN') && (!s.zone || !user?.zone || s.zone.toLowerCase() === user?.zone.toLowerCase() || user?.role?.includes('ADMIN')) && (
+                                                        {canUserTakeSolicitud(user, s) && (
                                                             <button onClick={() => handleTomarSolicitud(s.id)} title="Tomar Solicitud (Asignármela)" className="p-1.5 hover:bg-emerald-600 bg-emerald-900/40 rounded text-emerald-400 hover:text-white transition-colors">
                                                                 <UserCheck className="h-4 w-4" />
                                                             </button>
