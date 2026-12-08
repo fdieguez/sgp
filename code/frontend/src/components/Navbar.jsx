@@ -18,8 +18,10 @@ export default function Navbar() {
     const getSettingsPath = () => {
         if (user?.role === 'ADMINISTRADOR') return '/settings';
         if (user?.role === 'RESOLUTOR') return '/resolutor-settings';
-        return '/preferencias';
+        return null;
     };
+
+    const settingsPath = getSettingsPath();
 
     return (
         <nav className="bg-gray-800 border-b border-gray-700">
@@ -80,12 +82,12 @@ export default function Navbar() {
                                 )}
                             </button>
                         )}
-                        {user && (
+                        {user && settingsPath && (
                             <button
                                 data-testid="navbar-settings-btn"
-                                onClick={() => navigate(getSettingsPath())}
+                                onClick={() => navigate(settingsPath)}
                                 className="flex items-center gap-2 p-2 sm:px-3 sm:py-2 rounded-md hover:bg-gray-700 text-gray-300 hover:text-white transition-colors"
-                                title="Configuración y apariencia"
+                                title="Configuración"
                             >
                                 <Settings className="h-5 w-5" />
                                 <span className="hidden sm:inline">Configuración</span>

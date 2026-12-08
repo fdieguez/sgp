@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
     X,
     DollarSign,
@@ -227,6 +228,112 @@ const CATEGORIA_META = {
         kpiAccentClass: 'text-cyan-400'
     }
 };
+
+/**
+ * Muestra la columna DETALLE limitada a 2 renglones como máximo.
+ * - En escritorio: al pasar el mouse por encima muestra un tooltip flotante (Portal fixed) con el texto completo.
+ * - En dispositivos móviles (y táctiles): incluye un botón discreto "Ver más / Ver menos" para expandir sin abrir la solicitud.
+ */
+function DetalleTruncado({ texto, prefijo = null, enResumenImprimible = false }) {
+    const textRef = useRef(null);
+    const [expandido, setExpandido] = useState(false);
+    const [esLargo, setEsLargo] = useState(false);
+    const [tooltipPos, setTooltipPos] = useState(null);
+
+    const textoLimpio = texto || '-';
+
+    useEffect(() => {
+        const el = textRef.current;
+        if (!el) return;
+        const medir = () => {
+            if (!expandido) {
+                setEsLargo(el.scrollHeight > el.clientHeight + 2 || textoLimpio.length > 110);
+            }
+        };
+        medir();
+        window.addEventListener('resize', medir);
+        return () => window.removeEventListener('resize', medir);
+    }, [textoLimpio, expandido]);
+
+    const handleMouseEnter = () => {
+        if (expandido) return;
+        const el = textRef.current;
+        if (!el) return;
+        const truncado = el.scrollHeight > el.clientHeight + 2 || textoLimpio.length > 110;
+        if (!truncado) return;
+
+        const rect = el.getBoundingClientRect();
+        const maxWidth = Math.min(440, window.innerWidth - 24);
+        const left = Math.max(12, Math.min(rect.left, window.innerWidth - maxWidth - 12));
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const showAbove = spaceBelow < 210 && rect.top > spaceBelow;
+
+        setTooltipPos({
+            left,
+            top: showAbove ? undefined : rect.bottom + 8,
+            bottom: showAbove ? window.innerHeight - rect.top + 8 : undefined,
+            maxWidth
+        });
+    };
+
+    const handleMouseLeave = () => {
+        setTooltipPos(null);
+    };
+
+    const handleToggleExpandir = (e) => {
+        e.stopPropagation();
+        setTooltipPos(null);
+        setExpandido((prev) => !prev);
+    };
+
+    return (
+        <div
+            className="min-w-0 max-w-[210px] sm:max-w-md"
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
+        >
+            <div
+                ref={textRef}
+                data-testid="detalle-truncado-texto"
+                title={textoLimpio}
+                className={`leading-snug break-words ${
+                    expandido
+                        ? ''
+                        : `line-clamp-2 ${enResumenImprimible ? 'print:line-clamp-none' : ''}`
+                }`}
+            >
+                {prefijo}
+                {textoLimpio}
+            </div>
+            {esLargo && (
+                <button
+                    type="button"
+                    data-testid="btn-toggle-detalle-movil"
+                    onClick={handleToggleExpandir}
+                    className="mt-1 text-[11px] font-bold text-indigo-400 hover:underline cursor-pointer print:hidden sm:hidden"
+                >
+                    {expandido ? 'Ver menos' : 'Ver más'}
+                </button>
+            )}
+            {tooltipPos && !expandido && createPortal(
+                <div
+                    data-testid="detalle-hover-tooltip"
+                    style={{
+                        position: 'fixed',
+                        left: `${tooltipPos.left}px`,
+                        top: tooltipPos.top !== undefined ? `${tooltipPos.top}px` : undefined,
+                        bottom: tooltipPos.bottom !== undefined ? `${tooltipPos.bottom}px` : undefined,
+                        maxWidth: `${tooltipPos.maxWidth}px`
+                    }}
+                    className="z-[9999] pointer-events-none bg-gray-900 border border-gray-600 text-gray-100 text-xs leading-relaxed p-3 rounded-xl shadow-2xl whitespace-pre-wrap break-words"
+                >
+                    {textoLimpio}
+                </div>,
+                document.body
+            )}
+        </div>
+    );
+}
 
 /**
  * Modal de detalle por categoría (Subsidios Otorgados, Visitas y Reuniones,
@@ -513,13 +620,13 @@ export function CategoriaDetalleModal({
                                                             {formatDia(fechaRef)}
                                                         </td>
                                                     )}
-                                                    <td className="px-4 py-3 text-gray-200">
+                                                    <td className="px-4 py-3 text-gray-200 align-top">
                                                         {esLocalidad && s.beneficiarioNombre && (
-                                                            <div className="text-[11px] font-bold text-indigo-300 mb-0.5">
+                                                            <div className="text-[11px] font-bold text-indigo-300 mb-0.5 truncate max-w-md">
                                                                 {s.beneficiarioNombre}
                                                             </div>
                                                         )}
-                                                        <div className="leading-snug">{s.description || `Solicitud #${s.id}`}</div>
+                                                        <DetalleTruncado texto={s.description || `Solicitud #${s.id}`} />
                                                     </td>
                                                     {categoriaKey === 'subsidios' && (
                                                         <td className="px-4 py-3 text-right font-black text-white whitespace-nowrap">
@@ -790,13 +897,16 @@ export function ResumenGlobalModal({
                                                                         {formatDia(fechaRef)}
                                                                     </td>
                                                                 )}
-                                                                <td className="px-3.5 py-2.5 text-gray-200">
-                                                                    {esLocalidad && s.beneficiarioNombre && (
-                                                                        <span className="font-bold text-indigo-300 mr-1.5">
-                                                                            [{s.beneficiarioNombre}]
-                                                                        </span>
-                                                                    )}
-                                                                    {s.description || `Solicitud #${s.id}`}
+                                                                <td className="px-3.5 py-2.5 text-gray-200 align-top">
+                                                                    <DetalleTruncado
+                                                                        enResumenImprimible
+                                                                        prefijo={esLocalidad && s.beneficiarioNombre ? (
+                                                                            <span className="font-bold text-indigo-300 mr-1.5">
+                                                                                [{s.beneficiarioNombre}]
+                                                                            </span>
+                                                                        ) : null}
+                                                                        texto={s.description || `Solicitud #${s.id}`}
+                                                                    />
                                                                 </td>
                                                                 {sec.key === 'subsidios' && (
                                                                     <td className="px-3.5 py-2.5 text-right font-bold text-white whitespace-nowrap">

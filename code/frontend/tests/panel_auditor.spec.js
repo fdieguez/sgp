@@ -80,13 +80,39 @@ test.describe('Panel de Auditoría y Control (v1.7.0 - Rol AUDITOR)', () => {
         await expect(page.getByTestId('btn-imprimir-resumen')).toBeVisible();
         await resumenModal.locator('button[aria-label="Cerrar resumen"]').click();
 
-        // Cambiar a modo Localidad y validar misma experiencia homogénea
+        // Cambiar a modo Localidad y validar misma experiencia homogénea + truncado 2 líneas con tooltip hover
         await page.getByTestId('modo-localidad').click();
         const selectLoc = page.getByTestId('select-auditor-localidad');
         await selectLoc.selectOption({ label: 'Santa Fe' });
         await expect(page.getByTestId('detalle-localidad-auditor')).toBeVisible({ timeout: 15000 });
         await expect(page.getByTestId('detalle-localidad-auditor')).toContainText('beneficiarios únicos');
         await expect(page.getByTestId('detalle-localidad-auditor').getByTestId('btn-resumen-historial')).toBeVisible();
+
+        // Validar columna DETALLE limitada a 2 renglones + tooltip hover en modal Visitas y Reuniones
+        await page.getByTestId('card-auditor-visitas').click();
+        const modalVisitas = page.getByTestId('modal-categoria-visitas');
+        await expect(modalVisitas).toBeVisible();
+        const detalles = modalVisitas.getByTestId('detalle-truncado-texto');
+        const countDet = await detalles.count();
+        expect(countDet).toBeGreaterThan(0);
+        await expect(detalles.first()).toHaveClass(/line-clamp-2/);
+        // Buscar un detalle largo (>110 chars) y validar tooltip al pasar el mouse por encima
+        for (let i = 0; i < countDet; i++) {
+            const txt = await detalles.nth(i).textContent();
+            if (txt && txt.length > 110) {
+                await detalles.nth(i).hover();
+                await expect(page.getByTestId('detalle-hover-tooltip')).toBeVisible();
+                break;
+            }
+        }
+        await modalVisitas.locator('button[aria-label="Cerrar modal"]').click();
+
+        // Validar también line-clamp-2 en el Resumen global
+        await page.getByTestId('detalle-localidad-auditor').getByTestId('btn-resumen-historial').click();
+        const resLocModal = page.getByTestId('modal-resumen-global');
+        await expect(resLocModal).toBeVisible();
+        await expect(resLocModal.getByTestId('detalle-truncado-texto').first()).toHaveClass(/line-clamp-2/);
+        await resLocModal.locator('button[aria-label="Cerrar resumen"]').click();
     });
 
     test('3. Pestaña Equipo y Tiempos: muestra carga por usuario, promedios y alertas de demora', async ({ page }) => {
@@ -133,13 +159,30 @@ test.describe('Panel de Auditoría y Control (v1.7.0 - Rol AUDITOR)', () => {
         await page.waitForURL(/.*\/dashboard.*/, { timeout: 20000 });
         await expect(page.getByTestId('auditor-tabs-nav')).toBeVisible({ timeout: 20000 });
 
-        // Validar toggle rápido Sol/Luna en Navbar
+        // Validar toggle rápido Sol/Luna en Navbar y ausencia de Configuración redundante para Auditor
         const themeToggle = page.getByTestId('navbar-theme-toggle');
         await expect(themeToggle).toBeVisible();
+        await expect(page.getByTestId('navbar-settings-btn')).toHaveCount(0);
         const initialLight = await page.evaluate(() => document.documentElement.classList.contains('light-mode'));
         await themeToggle.click();
         const afterToggle = await page.evaluate(() => document.documentElement.classList.contains('light-mode'));
         expect(afterToggle).toBe(!initialLight);
+
+        // Validar botón Ver más en móvil dentro del modal Visitas y Reuniones (sin desborde)
+        await page.getByTestId('select-periodo-historial').selectOption('ALL');
+        await page.getByTestId('modo-localidad').click();
+        await page.getByTestId('select-auditor-localidad').selectOption({ label: 'Santa Fe' });
+        await expect(page.getByTestId('detalle-localidad-auditor')).toBeVisible({ timeout: 15000 });
+        await page.getByTestId('card-auditor-visitas').click();
+        const modalMovil = page.getByTestId('modal-categoria-visitas');
+        await expect(modalMovil).toBeVisible();
+        const verMasBtns = modalMovil.getByTestId('btn-toggle-detalle-movil');
+        if ((await verMasBtns.count()) > 0) {
+            await expect(verMasBtns.first()).toContainText('Ver más');
+            await verMasBtns.first().click();
+            await expect(verMasBtns.first()).toContainText('Ver menos');
+        }
+        await modalMovil.locator('button[aria-label="Cerrar modal"]').click();
 
         const checkNoOverflow = async (label) => {
             const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
