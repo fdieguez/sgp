@@ -585,9 +585,9 @@ public class AuditorService {
         long subTotal = 0, subAprobados = 0, subPendientes = 0, subRechazados = 0, subDinero = 0, subEspecie = 0;
         BigDecimal subMontoOtorgado = BigDecimal.ZERO;
 
-        long agTotal = 0, agRealizadas = 0, agPendientes = 0;
-        long decTotal = 0, decAprobadas = 0, decPendientes = 0;
-        long otrosTotal = 0, otrosResueltos = 0, otrosPendientes = 0;
+        long agTotal = 0, agRealizadas = 0, agPendientes = 0, agRechazadas = 0;
+        long decTotal = 0, decAprobadas = 0, decPendientes = 0, decRechazadas = 0;
+        long otrosTotal = 0, otrosResueltos = 0, otrosPendientes = 0, otrosRechazados = 0;
 
         for (Solicitud s : solicitudes) {
             String st = safeTrim(s.getStatus()).toLowerCase();
@@ -618,6 +618,7 @@ public class AuditorService {
                 tocado = true;
                 agTotal++;
                 if (esAgendaRealizada(s)) agRealizadas++;
+                else if (esRechazada(st)) agRechazadas++;
                 else agPendientes++;
             }
 
@@ -625,12 +626,14 @@ public class AuditorService {
                 tocado = true;
                 decTotal++;
                 if (esCompletada(st) || tieneResolucionAprobada(s, "DECLARACION")) decAprobadas++;
+                else if (esRechazada(st)) decRechazadas++;
                 else decPendientes++;
             }
 
             if (!tocado) {
                 otrosTotal++;
                 if (esCompletada(st)) otrosResueltos++;
+                else if (esRechazada(st)) otrosRechazados++;
                 else otrosPendientes++;
             }
         }
@@ -639,6 +642,7 @@ public class AuditorService {
         subsidiosMap.put("total", subTotal);
         subsidiosMap.put("aprobados", subAprobados);
         subsidiosMap.put("pendientes", subPendientes);
+        subsidiosMap.put("enCurso", subPendientes);
         subsidiosMap.put("rechazados", subRechazados);
         subsidiosMap.put("montoTotalOtorgado", subMontoOtorgado);
         subsidiosMap.put("enDinero", subDinero);
@@ -648,16 +652,22 @@ public class AuditorService {
         agendaMap.put("total", agTotal);
         agendaMap.put("realizadas", agRealizadas);
         agendaMap.put("pendientes", agPendientes);
+        agendaMap.put("enCurso", agPendientes);
+        agendaMap.put("rechazadas", agRechazadas);
 
         Map<String, Object> decMap = new LinkedHashMap<>();
         decMap.put("total", decTotal);
         decMap.put("aprobadas", decAprobadas);
         decMap.put("pendientes", decPendientes);
+        decMap.put("enCurso", decPendientes);
+        decMap.put("rechazadas", decRechazadas);
 
         Map<String, Object> otrosMap = new LinkedHashMap<>();
         otrosMap.put("total", otrosTotal);
         otrosMap.put("resueltos", otrosResueltos);
         otrosMap.put("pendientes", otrosPendientes);
+        otrosMap.put("enCurso", otrosPendientes);
+        otrosMap.put("rechazados", otrosRechazados);
 
         Map<String, Object> resumen = new LinkedHashMap<>();
         resumen.put("totalSolicitudes", total);
@@ -854,21 +864,38 @@ public class AuditorService {
                     .collect(Collectors.toList())
                 : Collections.emptyList();
 
+        boolean flagSub = esSubsidio(s);
+        boolean flagAg = esAgenda(s);
+        boolean flagDec = esDeclaracion(s);
+        boolean flagOtros = !flagSub && !flagAg && !flagDec;
+        boolean flagComp = esCompletada(s.getStatus());
+        boolean flagRech = esRechazada(s.getStatus());
+
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", s.getId());
         m.put("entryDate", s.getEntryDate() != null ? s.getEntryDate().toString() : null);
         m.put("resolutionDate", s.getResolutionDate() != null ? s.getResolutionDate().toString() : null);
+        m.put("grantDate", s.getGrantDate() != null ? s.getGrantDate().toString() : null);
         m.put("fechaEvento", s.getFechaEvento() != null ? s.getFechaEvento().toString() : null);
         m.put("status", s.getStatus());
         m.put("type", s.getType());
         m.put("categoria", clasificarCategoriaPrincipal(s));
-        m.put("tipoSubsidio", esSubsidio(s) ? resolveTipoSubsidio(s) : null);
+        m.put("esSubsidio", flagSub);
+        m.put("esAgenda", flagAg);
+        m.put("esDeclaracion", flagDec);
+        m.put("esOtros", flagOtros);
+        m.put("esCompletada", flagComp);
+        m.put("esRechazada", flagRech);
+        m.put("esEnCurso", !flagComp && !flagRech);
+        m.put("esAgendaRealizada", flagAg && esAgendaRealizada(s));
+        m.put("esDeclaracionAprobada", flagDec && (flagComp || tieneResolucionAprobada(s, "DECLARACION")));
+        m.put("tipoSubsidio", flagSub ? resolveTipoSubsidio(s) : null);
         m.put("origin", s.getOrigin());
         m.put("description", s.getDescription());
         m.put("amount", s.getAmount());
         m.put("asistencia", s.getAsistencia());
         m.put("porDonde", s.getPorDonde());
-        m.put("proveedor", esSubsidio(s) ? resolveProveedor(s) : null);
+        m.put("proveedor", flagSub ? resolveProveedor(s) : null);
         m.put("beneficiarioId", s.getPerson() != null ? s.getPerson().getId() : null);
         m.put("beneficiarioNombre", s.getPerson() != null ? s.getPerson().getName() : "Sin beneficiario");
         m.put("beneficiarioTipo", s.getPerson() != null ? normalizarTipoBeneficiario(s.getPerson().getType()) : "Otros");

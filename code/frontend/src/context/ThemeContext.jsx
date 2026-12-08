@@ -14,8 +14,12 @@ export function ThemeProvider({ children }) {
 
     const [theme, setTheme] = useState(() => {
         const saved = localStorage.getItem('sgp-theme');
-        return saved || 'dark';
+        return saved || 'light';
     });
+
+    const toggleTheme = () => {
+        setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+    };
 
     useEffect(() => {
         if (colorblindMode) {
@@ -36,7 +40,7 @@ export function ThemeProvider({ children }) {
     }, [theme]);
 
     return (
-        <ThemeContext.Provider value={{ colorblindMode, setColorblindMode, theme, setTheme }}>
+        <ThemeContext.Provider value={{ colorblindMode, setColorblindMode, theme, setTheme, toggleTheme }}>
             {children}
         </ThemeContext.Provider>
     );

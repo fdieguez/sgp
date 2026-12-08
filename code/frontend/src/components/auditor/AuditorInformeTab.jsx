@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import auditorService from '../../services/auditorService';
+import { useTheme } from '../../context/ThemeContext';
 import * as XLSX from 'xlsx';
 import {
     ResponsiveContainer,
@@ -29,7 +30,8 @@ import {
     BarChart3
 } from 'lucide-react';
 
-const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6', '#f43f5e'];
+const DARK_COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6', '#f43f5e'];
+const LIGHT_OKABE_ITO_COLORS = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9', '#332288'];
 
 const formatCurrency = (val) => {
     const num = Number(val || 0);
@@ -41,6 +43,12 @@ const formatCurrency = (val) => {
  * e Informe Gerencial de Subsidios completo, optimizado para escritorio, celular e impresión A4.
  */
 export default function AuditorInformeTab({ onVerBeneficiario }) {
+    const { theme } = useTheme();
+    const isLight = theme === 'light';
+    const COLORS = isLight ? LIGHT_OKABE_ITO_COLORS : DARK_COLORS;
+    const tooltipStyle = isLight
+        ? { backgroundColor: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 12, color: '#0f172a' }
+        : { backgroundColor: '#111827', border: '1px solid #374151', borderRadius: 12 };
     const currentMonth = new Date().toISOString().slice(0, 7);
     const [periodo, setPeriodo] = useState('30D');
     const [mesSeleccionado, setMesSeleccionado] = useState(currentMonth);
@@ -284,8 +292,8 @@ export default function AuditorInformeTab({ onVerBeneficiario }) {
                                     <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" vertical={false} />
                                     <XAxis dataKey="categoria" stroke="#9ca3af" fontSize={10} />
                                     <YAxis stroke="#9ca3af" fontSize={10} allowDecimals={false} width={32} />
-                                    <Tooltip contentStyle={{ backgroundColor: '#111827', border: '1px solid #374151', borderRadius: 12 }} />
-                                    <Bar dataKey="cantidad" fill="#6366f1" radius={[8, 8, 0, 0]} />
+                                    <Tooltip contentStyle={tooltipStyle} />
+                                    <Bar dataKey="cantidad" fill={isLight ? '#1d4ed8' : '#6366f1'} radius={[8, 8, 0, 0]} />
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
@@ -298,8 +306,8 @@ export default function AuditorInformeTab({ onVerBeneficiario }) {
                                     <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" horizontal={false} />
                                     <XAxis type="number" stroke="#9ca3af" fontSize={10} allowDecimals={false} />
                                     <YAxis type="category" dataKey="origen" stroke="#9ca3af" fontSize={10} width={88} />
-                                    <Tooltip contentStyle={{ backgroundColor: '#111827', border: '1px solid #374151', borderRadius: 12 }} />
-                                    <Bar dataKey="cantidad" fill="#10b981" radius={[0, 8, 8, 0]} />
+                                    <Tooltip contentStyle={tooltipStyle} />
+                                    <Bar dataKey="cantidad" fill={isLight ? '#0072B2' : '#10b981'} radius={[0, 8, 8, 0]} />
                                 </BarChart>
                             </ResponsiveContainer>
                         </div>
@@ -358,7 +366,7 @@ export default function AuditorInformeTab({ onVerBeneficiario }) {
                                             <Cell key={i} fill={COLORS[i % COLORS.length]} />
                                         ))}
                                     </Pie>
-                                    <Tooltip contentStyle={{ backgroundColor: '#111827', border: '1px solid #374151', borderRadius: 12 }} />
+                                    <Tooltip contentStyle={tooltipStyle} />
                                     <Legend wrapperStyle={{ fontSize: 11 }} />
                                 </PieChart>
                             </ResponsiveContainer>

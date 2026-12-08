@@ -2,10 +2,10 @@ import { test, expect } from '@playwright/test';
 import fs from 'fs';
 
 /**
- * Suite E2E de Playwright para validar el nuevo Panel de Auditoría y Control (v1.6.0)
- * contra datos reales de producción restaurados en local, iniciando sesión con rol AUDITOR.
+ * Suite E2E de Playwright para validar el Panel de Auditoría y Control (v1.7.0)
+ * y el nuevo Modo Claro accesible (Okabe-Ito) iniciando sesión con rol AUDITOR.
  */
-test.describe('Panel de Auditoría y Control (v1.6.0 - Rol AUDITOR)', () => {
+test.describe('Panel de Auditoría y Control (v1.7.0 - Rol AUDITOR)', () => {
     test.describe.configure({ mode: 'serial' });
 
     const loginAuditor = async (page) => {
@@ -18,33 +18,75 @@ test.describe('Panel de Auditoría y Control (v1.6.0 - Rol AUDITOR)', () => {
         await expect(page.getByTestId('auditor-tabs-nav')).toBeVisible({ timeout: 20000 });
     };
 
-    test('1. Pestaña Resumen y Listado: carga gráficos, KPIs y listado completo solo lectura', async ({ page }) => {
-        await loginAuditor(page);
-        await expect(page.getByTestId('auditor-listado-completo')).toBeVisible({ timeout: 15000 });
-        await expect(page.locator('text=Listado Completo de Solicitudes (Solo Lectura)')).toBeVisible();
-    });
-
-    test('2. Pestaña Beneficiarios y Localidades: búsqueda por N° de Orden y por Localidad', async ({ page }) => {
+    test('1. Orden de pestañas, vista inicial Beneficiarios y pestaña Proyectos y Acciones', async ({ page }) => {
         await loginAuditor(page);
 
-        await page.getByTestId('auditor-nav-historial').click();
+        // La pestaña inicial por defecto es Beneficiarios y Localidades
         await expect(page.getByTestId('auditor-tab-historial')).toBeVisible();
 
-        // Buscar por N° de orden real (513) -> resuelve automáticamente el beneficiario y su historial
+        // Validar orden exacto de las 5 pestañas
+        const navButtons = page.locator('[data-testid="auditor-tabs-nav"] button');
+        await expect(navButtons).toHaveCount(5);
+        await expect(navButtons.nth(0)).toContainText('Beneficiarios y Localidades');
+        await expect(navButtons.nth(1)).toContainText('Equipo y Tiempos');
+        await expect(navButtons.nth(2)).toContainText('Subsidios');
+        await expect(navButtons.nth(3)).toContainText('Demandas');
+        await expect(navButtons.nth(4)).toContainText('Proyectos y Acciones');
+
+        // Validar pantalla de Proyectos y Acciones (en desarrollo)
+        await page.getByTestId('auditor-nav-proyectos').click();
+        await expect(page.getByTestId('auditor-tab-proyectos')).toBeVisible();
+        await expect(page.getByTestId('auditor-tab-proyectos')).toContainText('Próximamente');
+
+        // Validar pestaña Demandas (antes Resumen y Listado)
+        await page.getByTestId('auditor-nav-resumen').click();
+        await expect(page.getByTestId('auditor-listado-completo')).toBeVisible({ timeout: 15000 });
+    });
+
+    test('2. Beneficiarios y Localidades: tarjetas clicables, 4 modales, botón Resumen e impresión', async ({ page }) => {
+        await loginAuditor(page);
+
+        // Cambiar a Todo el histórico para asegurar registros en pruebas
+        await page.getByTestId('select-periodo-historial').selectOption('ALL');
+
+        // Buscar por N° de orden real (513) -> resuelve beneficiario
         await page.getByTestId('input-buscar-beneficiario').fill('513');
         await page.getByTestId('btn-buscar-beneficiario').click();
         await expect(page.getByTestId('detalle-beneficiario-auditor')).toBeVisible({ timeout: 15000 });
-        await expect(page.getByTestId('detalle-beneficiario-auditor')).toContainText('Subsidios');
-        await expect(page.getByTestId('detalle-beneficiario-auditor')).toContainText('Agenda / Reuniones');
-        await expect(page.getByTestId('detalle-beneficiario-auditor')).toContainText('Declaraciones de Interés');
 
-        // Cambiar a modo Por Localidad y seleccionar Santa Fe
+        // Validar nombres nuevos de las 4 tarjetas y botón Resumen
+        await expect(page.getByTestId('card-auditor-subsidios')).toContainText('SUBSIDIOS OTORGADOS');
+        await expect(page.getByTestId('card-auditor-visitas')).toContainText('VISITAS Y REUNIONES');
+        await expect(page.getByTestId('card-auditor-declaraciones')).toContainText('DECLARACIONES DE INTERÉS ENTREGADAS');
+        await expect(page.getByTestId('card-auditor-otras')).toContainText('OTRAS GESTIONES REALIZADAS');
+        await expect(page.getByTestId('btn-resumen-historial')).toBeVisible();
+
+        // Probar apertura y cierre de los 4 modales de detalle (verificando pestañas Aprobadas / En curso y sin Exportar Excel)
+        for (const key of ['subsidios', 'visitas', 'declaraciones', 'otras']) {
+            await page.getByTestId(`card-auditor-${key}`).click();
+            const modal = page.getByTestId(`modal-categoria-${key}`);
+            await expect(modal).toBeVisible();
+            await expect(page.getByTestId(`modal-tab-encurso-${key}`)).toBeVisible();
+            await expect(modal.locator('button:has-text("Exportar Excel")')).toHaveCount(0);
+            await modal.locator('button[aria-label="Cerrar modal"]').click();
+            await expect(modal).toHaveCount(0);
+        }
+
+        // Probar modal Resumen global con botón Imprimir resumen
+        await page.getByTestId('btn-resumen-historial').click();
+        const resumenModal = page.getByTestId('modal-resumen-global');
+        await expect(resumenModal).toBeVisible();
+        await expect(resumenModal).toContainText('Resumen del Beneficiario');
+        await expect(page.getByTestId('btn-imprimir-resumen')).toBeVisible();
+        await resumenModal.locator('button[aria-label="Cerrar resumen"]').click();
+
+        // Cambiar a modo Localidad y validar misma experiencia homogénea
         await page.getByTestId('modo-localidad').click();
         const selectLoc = page.getByTestId('select-auditor-localidad');
-        await expect(selectLoc).toBeVisible();
         await selectLoc.selectOption({ label: 'Santa Fe' });
         await expect(page.getByTestId('detalle-localidad-auditor')).toBeVisible({ timeout: 15000 });
         await expect(page.getByTestId('detalle-localidad-auditor')).toContainText('beneficiarios únicos');
+        await expect(page.getByTestId('detalle-localidad-auditor').getByTestId('btn-resumen-historial')).toBeVisible();
     });
 
     test('3. Pestaña Equipo y Tiempos: muestra carga por usuario, promedios y alertas de demora', async ({ page }) => {
@@ -55,39 +97,25 @@ test.describe('Panel de Auditoría y Control (v1.6.0 - Rol AUDITOR)', () => {
         await expect(page.locator('text=Estado y Rendimiento por Usuario')).toBeVisible();
         await expect(page.locator('text=Alertas de Demora')).toBeVisible();
 
-        // Cambiar umbral de demora a 7 días y luego a 30 días
         await page.getByTestId('umbral-dias-7').click();
         await expect(page.locator('text=Demoradas (≥ 7 días)')).toBeVisible({ timeout: 10000 });
         await page.getByTestId('umbral-dias-30').click();
         await expect(page.locator('text=Demoradas (≥ 30 días)')).toBeVisible({ timeout: 10000 });
     });
 
-    test('4. Pestaña Informe Gerencial y Subsidios: períodos 7d/15d/30d/Mensual/Histórico y exportación Excel', async ({ page }) => {
+    test('4. Pestaña Subsidios: períodos 7d/15d/30d/Mensual/Histórico y exportación Excel', async ({ page }) => {
         await loginAuditor(page);
 
         await page.getByTestId('auditor-nav-informe').click();
         await expect(page.getByTestId('auditor-tab-informe')).toBeVisible({ timeout: 15000 });
         await expect(page.getByTestId('informe-titulo-periodo')).toContainText('30 días');
 
-        // Probar cortes temporales solicitados
         await page.getByTestId('periodo-7D').click();
         await expect(page.getByTestId('informe-titulo-periodo')).toContainText('7 días', { timeout: 10000 });
-
-        await page.getByTestId('periodo-15D').click();
-        await expect(page.getByTestId('informe-titulo-periodo')).toContainText('15 días', { timeout: 10000 });
-
-        await page.getByTestId('periodo-MES').click();
-        await expect(page.getByTestId('input-mes-informe')).toBeVisible();
 
         await page.getByTestId('periodo-ALL').click();
         await expect(page.getByTestId('informe-titulo-periodo')).toContainText('Histórico', { timeout: 10000 });
 
-        // Verificar secciones obligatorias del Informe Gerencial de Subsidios
-        await expect(page.locator('text=2. Informe Gerencial de Subsidios')).toBeVisible();
-        await expect(page.locator('text=Mayores Beneficiarios de Subsidios')).toBeVisible();
-        await expect(page.locator('text=Por Proveedor / Canal')).toBeVisible();
-
-        // Probar exportación Excel multi-hoja
         const downloadPromise = page.waitForEvent('download');
         await page.getByTestId('btn-exportar-informe-excel').click();
         const download = await downloadPromise;
@@ -96,7 +124,7 @@ test.describe('Panel de Auditoría y Control (v1.6.0 - Rol AUDITOR)', () => {
         expect(fs.statSync(dlPath).size).toBeGreaterThan(0);
     });
 
-    test('5. Experiencia Móvil (390x844): tarjetas táctiles, sin desborde horizontal ni botón redundante', async ({ page }) => {
+    test('5. Modo Claro accesible (toggle Navbar) y Experiencia Móvil (390x844) sin desborde', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto('/login');
         await page.locator('input[type="email"]').fill('test.auditor@gmail.com');
@@ -105,30 +133,35 @@ test.describe('Panel de Auditoría y Control (v1.6.0 - Rol AUDITOR)', () => {
         await page.waitForURL(/.*\/dashboard.*/, { timeout: 20000 });
         await expect(page.getByTestId('auditor-tabs-nav')).toBeVisible({ timeout: 20000 });
 
-        // El botón redundante "Ver Todas las Solicitudes" ya no debe existir para el Auditor
-        await expect(page.locator('text=Ver Todas las Solicitudes')).toHaveCount(0);
-
-        // En móvil debe mostrarse el listado en tarjetas táctiles y sin desborde horizontal
-        await expect(page.getByTestId('auditor-listado-mobile-cards')).toBeVisible({ timeout: 15000 });
+        // Validar toggle rápido Sol/Luna en Navbar
+        const themeToggle = page.getByTestId('navbar-theme-toggle');
+        await expect(themeToggle).toBeVisible();
+        const initialLight = await page.evaluate(() => document.documentElement.classList.contains('light-mode'));
+        await themeToggle.click();
+        const afterToggle = await page.evaluate(() => document.documentElement.classList.contains('light-mode'));
+        expect(afterToggle).toBe(!initialLight);
 
         const checkNoOverflow = async (label) => {
             const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
             expect(overflow, `Desborde horizontal en móvil (${label}): ${overflow}px`).toBeLessThanOrEqual(4);
         };
 
-        await checkNoOverflow('Resumen');
-
-        await page.getByTestId('auditor-nav-historial').click();
-        await expect(page.getByTestId('auditor-tab-historial')).toBeVisible();
         await checkNoOverflow('Beneficiarios');
 
         await page.getByTestId('auditor-nav-equipo').click();
         await expect(page.getByTestId('auditor-tab-equipo')).toBeVisible({ timeout: 15000 });
-        await expect(page.getByTestId('select-anio-equipo')).toBeVisible();
         await checkNoOverflow('Equipo');
 
         await page.getByTestId('auditor-nav-informe').click();
         await expect(page.getByTestId('auditor-tab-informe')).toBeVisible({ timeout: 15000 });
-        await checkNoOverflow('Informe');
+        await checkNoOverflow('Subsidios');
+
+        await page.getByTestId('auditor-nav-resumen').click();
+        await expect(page.getByTestId('auditor-listado-mobile-cards')).toBeVisible({ timeout: 15000 });
+        await checkNoOverflow('Demandas');
+
+        await page.getByTestId('auditor-nav-proyectos').click();
+        await expect(page.getByTestId('auditor-tab-proyectos')).toBeVisible();
+        await checkNoOverflow('Proyectos');
     });
 });

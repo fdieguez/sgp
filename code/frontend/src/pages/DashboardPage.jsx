@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import api from '../config/axios';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { Link, useNavigate } from 'react-router-dom';
 import CreateConfigModal from '../components/CreateConfigModal';
 import SolicitudModal from '../components/SolicitudModal';
@@ -26,7 +27,9 @@ import {
     Share2,
     CalendarDays,
     Trophy,
-    Users
+    Users,
+    Layers,
+    Clock
 } from 'lucide-react';
 
 import {
@@ -52,6 +55,7 @@ export default function DashboardPage() {
     const [syncingId, setSyncingId] = useState(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const { user } = useAuth();
+    const { theme } = useTheme();
     const navigate = useNavigate();
 
     // Estados del Auditor (Etapa 10)
@@ -66,7 +70,7 @@ export default function DashboardPage() {
     const [selectedSolicitud, setSelectedSolicitud] = useState(null);
     const [isSolicitudModalOpen, setIsSolicitudModalOpen] = useState(false);
     const [productivityTab, setProductivityTab] = useState('cargas');
-    const [auditorTab, setAuditorTab] = useState('resumen');
+    const [auditorTab, setAuditorTab] = useState('historial');
     const [selectedBeneficiarioId, setSelectedBeneficiarioId] = useState(null);
     const [dailyDaysRange, setDailyDaysRange] = useState(14);
 
@@ -198,7 +202,10 @@ export default function DashboardPage() {
         }
     };
 
-    const COLORS = ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#a855f7', '#06b6d4', '#3b82f6'];
+    // Paleta Okabe-Ito optimizada para daltonismo en Modo Claro
+    const COLORS = theme === 'light'
+        ? ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9', '#332288']
+        : ['#6366f1', '#ec4899', '#f59e0b', '#10b981', '#a855f7', '#06b6d4', '#3b82f6'];
 
     const renderAuditorView = () => {
         if (!stats) return null;
@@ -826,20 +833,23 @@ export default function DashboardPage() {
                     </div>
                 ) : isAuditor ? (
                     <div className="space-y-6">
-                        {/* Barra de navegación de pestañas del Panel de Auditoría (grilla 2x2 táctil en móvil) */}
+                        {/* Barra de navegación de pestañas del Panel de Auditoría */}
                         <div className="bg-gray-800/70 border border-gray-700/80 p-1.5 rounded-2xl grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 print:hidden" data-testid="auditor-tabs-nav">
                             {[
-                                { id: 'resumen', label: 'Resumen y Listado', shortLabel: 'Resumen', Icon: BarChart3 },
                                 { id: 'historial', label: 'Beneficiarios y Localidades', shortLabel: 'Beneficiarios', Icon: Search },
                                 { id: 'equipo', label: 'Equipo y Tiempos', shortLabel: 'Equipo', Icon: Users },
-                                { id: 'informe', label: 'Informe Gerencial y Subsidios', shortLabel: 'Informes', Icon: FileSpreadsheet }
-                            ].map(({ id, label, shortLabel, Icon }) => (
+                                { id: 'informe', label: 'Subsidios', shortLabel: 'Subsidios', Icon: FileSpreadsheet },
+                                { id: 'resumen', label: 'Demandas', shortLabel: 'Demandas', Icon: BarChart3 },
+                                { id: 'proyectos', label: 'Proyectos y Acciones', shortLabel: 'Proyectos', Icon: Layers, fullMobile: true }
+                            ].map(({ id, label, shortLabel, Icon, fullMobile }) => (
                                 <button
                                     key={id}
                                     type="button"
                                     data-testid={`auditor-nav-${id}`}
                                     onClick={() => setAuditorTab(id)}
                                     className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center sm:justify-start gap-2 min-h-[42px] ${
+                                        fullMobile ? 'col-span-2 sm:col-span-1' : ''
+                                    } ${
                                         auditorTab === id
                                             ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/30'
                                             : 'text-gray-400 hover:text-white hover:bg-gray-700/50'
@@ -852,16 +862,11 @@ export default function DashboardPage() {
                             ))}
                         </div>
 
-                        {auditorTab === 'resumen' && (
-                            <div className="space-y-8">
-                                {renderAuditorView()}
-                                <AuditorListadoCompleto onVerSolicitud={handleVerSolicitudById} />
-                            </div>
-                        )}
                         {auditorTab === 'historial' && (
                             <AuditorHistorialTab
                                 onVerSolicitud={handleVerSolicitudById}
                                 initialPersonId={selectedBeneficiarioId}
+                                availableYears={availableYears}
                             />
                         )}
                         {auditorTab === 'equipo' && (
@@ -874,6 +879,31 @@ export default function DashboardPage() {
                                     setAuditorTab('historial');
                                 }}
                             />
+                        )}
+                        {auditorTab === 'resumen' && (
+                            <div className="space-y-8">
+                                {renderAuditorView()}
+                                <AuditorListadoCompleto onVerSolicitud={handleVerSolicitudById} />
+                            </div>
+                        )}
+                        {auditorTab === 'proyectos' && (
+                            <div
+                                data-testid="auditor-tab-proyectos"
+                                className="bg-gray-800/60 border border-gray-700/80 rounded-2xl p-10 sm:p-16 text-center space-y-4"
+                            >
+                                <div className="mx-auto w-14 h-14 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                                    <Layers className="h-7 w-7" />
+                                </div>
+                                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold uppercase tracking-wider">
+                                    <Clock className="h-3.5 w-3.5" /> Próximamente · En desarrollo
+                                </div>
+                                <h2 className="text-xl sm:text-2xl font-black text-white">
+                                    Proyectos y Acciones
+                                </h2>
+                                <p className="text-sm text-gray-400 max-w-lg mx-auto">
+                                    Este módulo se encuentra en desarrollo y permitirá realizar el seguimiento integral de proyectos legislativos, obras y acciones territoriales vinculadas a cada localidad y beneficiario.
+                                </p>
+                            </div>
                         )}
                     </div>
                 ) : (

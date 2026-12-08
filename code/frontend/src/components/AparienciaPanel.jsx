@@ -71,9 +71,9 @@ export default function AparienciaPanel() {
                             <Sun className="h-5 w-5" />
                         </div>
                         <div>
-                            <div className="font-bold text-white text-sm">Modo Claro</div>
+                            <div className="font-bold text-white text-sm">Modo Claro (Accesible)</div>
                             <p className="text-xs text-gray-400 mt-1">
-                                Fondo luminoso con alto contraste ideal para ambientes muy iluminados.
+                                Fondo luminoso minimalista con alto contraste y paleta Okabe-Ito optimizada para usuarios daltónicos.
                             </p>
                         </div>
                     </div>

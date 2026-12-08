@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import auditorService from '../../services/auditorService';
-import * as XLSX from 'xlsx';
+import {
+    CategoriaDetalleModal,
+    ResumenGlobalModal,
+    agruparSolicitudesPorCategoria,
+    etiquetaPeriodo,
+    filtrarSolicitudesPorPeriodo,
+    formatCurrencyARS
+} from './AuditorHistorialModales';
 import {
     Search,
     User,
@@ -12,18 +19,13 @@ import {
     FolderKanban,
     Eye,
     Loader2,
-    Download,
     Phone,
     CreditCard,
-    CheckCircle2,
     Clock,
-    FileText
+    FileText,
+    BarChart3,
+    Users
 } from 'lucide-react';
-
-const formatCurrency = (val) => {
-    const num = Number(val || 0);
-    return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(num);
-};
 
 const statusBadgeClass = (status) => {
     const s = (status || '').toLowerCase();
@@ -36,13 +38,18 @@ const statusBadgeClass = (status) => {
 };
 
 /**
- * Pestaña de Auditoría: Historial rápido por Beneficiario (Persona/Institución) o por Localidad.
- * Optimizada para escritorio (tabla) y celular (tarjetas táctiles y filtros compactos).
+ * Pestaña de Auditoría: Historial interactivo por Beneficiario o Localidad.
+ * Incluye filtro de período unificado, 4 tarjetas clicables con modales de detalle
+ * y modal de Resumen global listo para impresión.
  */
-export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = null }) {
+export default function AuditorHistorialTab({
+    onVerSolicitud,
+    initialPersonId = null,
+    availableYears = []
+}) {
     const currentYear = new Date().getFullYear();
     const [modo, setModo] = useState('beneficiario'); // 'beneficiario' | 'localidad'
-    const [soloAnioActual, setSoloAnioActual] = useState(false);
+    const [periodo, setPeriodo] = useState(String(currentYear));
 
     // Estados modo Beneficiario
     const [query, setQuery] = useState('');
@@ -59,10 +66,14 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
     const [detalleLocalidad, setDetalleLocalidad] = useState(null);
     const [cargandoLocalidad, setCargandoLocalidad] = useState(false);
 
+    // Modales de detalle por categoría y resumen global
+    const [modalCategoria, setModalCategoria] = useState(null); // 'subsidios' | 'visitas' | 'declaraciones' | 'otras' | null
+    const [resumenModalOpen, setResumenModalOpen] = useState(false);
+
     useEffect(() => {
         auditorService.getLocations()
-            .then(list => setLocations(list.sort((a, b) => a.name.localeCompare(b.name))))
-            .catch(err => console.error('Error al cargar localidades:', err));
+            .then((list) => setLocations(list.sort((a, b) => a.name.localeCompare(b.name))))
+            .catch((err) => console.error('Error al cargar localidades:', err));
     }, []);
 
     useEffect(() => {
@@ -71,6 +82,16 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
             cargarBeneficiario(initialPersonId);
         }
     }, [initialPersonId]);
+
+    const periodoOptions = useMemo(() => {
+        const years = availableYears.length > 0 ? availableYears : [currentYear];
+        const uniqueYears = Array.from(new Set([currentYear, ...years])).sort((a, b) => b - a);
+        return [
+            ...uniqueYears.map((y) => ({ value: String(y), label: `Año ${y}` })),
+            { value: 'LAST_5Y', label: 'Últimos 5 años' },
+            { value: 'ALL', label: 'Todo el histórico' }
+        ];
+    }, [availableYears, currentYear]);
 
     const handleBuscarBeneficiario = async (e) => {
         if (e) e.preventDefault();
@@ -118,120 +139,132 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
         }
     };
 
-    const filtrarPorAnioSiAplica = (lista = []) => {
-        if (!soloAnioActual) return lista;
-        return lista.filter(s => s.entryDate && String(s.entryDate).startsWith(String(currentYear)));
-    };
+    // Solicitudes y grupos filtrados dinámicamente según el modo y período activo
+    const solicitudesBeneficiarioFiltradas = useMemo(
+        () => filtrarSolicitudesPorPeriodo(detalleBeneficiario?.solicitudes || [], periodo, currentYear),
+        [detalleBeneficiario, periodo, currentYear]
+    );
+    const gruposBeneficiario = useMemo(
+        () => agruparSolicitudesPorCategoria(solicitudesBeneficiarioFiltradas),
+        [solicitudesBeneficiarioFiltradas]
+    );
 
-    const handleExportarHistorial = (titulo, solicitudes) => {
-        if (!solicitudes || solicitudes.length === 0) return;
-        const rows = solicitudes.map(s => ({
-            'N° Orden': s.id,
-            'Fecha Ingreso': s.entryDate || '-',
-            'Beneficiario': s.beneficiarioNombre || '-',
-            'Tipo Beneficiario': s.beneficiarioTipo || '-',
-            'DNI/CUIT': s.beneficiarioDni || '-',
-            'Localidad': s.locationName || '-',
-            'Barrio': s.barrio || '-',
-            'Categoría': s.categoria || '-',
-            'Tipo Subsidio': s.tipoSubsidio || '-',
-            'Estado': s.status || '-',
-            'Monto ($)': s.amount || 0,
-            'Responsable': s.responsableNombre || '-',
-            'Resolutores': (s.resolutores || []).join(', ') || '-',
-            'Fecha Evento': s.fechaEvento || '-',
-            'Asistencia': s.asistencia || '-',
-            'Descripción': s.description || '-'
-        }));
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Historial');
-        const safeName = titulo.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
-        XLSX.writeFile(wb, `Historial_SGP_${safeName}.xlsx`);
-    };
+    const solicitudesLocalidadFiltradas = useMemo(
+        () => filtrarSolicitudesPorPeriodo(detalleLocalidad?.solicitudes || [], periodo, currentYear),
+        [detalleLocalidad, periodo, currentYear]
+    );
+    const gruposLocalidad = useMemo(
+        () => agruparSolicitudesPorCategoria(solicitudesLocalidadFiltradas),
+        [solicitudesLocalidadFiltradas]
+    );
+    const beneficiariosUnicosLocalidad = useMemo(() => {
+        const ids = new Set(
+            solicitudesLocalidadFiltradas
+                .map((s) => s.beneficiarioId)
+                .filter((id) => id !== null && id !== undefined)
+        );
+        return ids.size;
+    }, [solicitudesLocalidadFiltradas]);
 
-    const renderTarjetasResumen = (resumen, extraBeneficiariosUnicos = null) => {
-        if (!resumen) return null;
-        const sub = resumen.subsidios || {};
-        const ag = resumen.agenda || {};
-        const dec = resumen.declaracionesInteres || {};
-        const otros = resumen.otros || {};
+    const gruposActivos = modo === 'localidad' ? gruposLocalidad : gruposBeneficiario;
+    const nombreEntidadActiva = modo === 'localidad'
+        ? `${detalleLocalidad?.localidad?.name || ''}${detalleLocalidad?.localidad?.barrioFiltro ? ` — ${detalleLocalidad.localidad.barrioFiltro}` : ''}`
+        : (detalleBeneficiario?.beneficiario?.name || '');
+
+    const renderTarjetasInteractivas = (grupos) => {
+        if (!grupos) return null;
+        const cards = [
+            {
+                key: 'subsidios',
+                titulo: 'SUBSIDIOS OTORGADOS',
+                Icon: DollarSign,
+                titleColor: 'text-emerald-400',
+                borderClass: 'border-emerald-500/25 hover:border-emerald-400/70',
+                valorPrincipal: (
+                    <div className="flex items-baseline gap-2.5 flex-wrap">
+                        <span className="text-2xl sm:text-3xl font-black text-white">{grupos.subsidios.aprobadas.length}</span>
+                        <span className="text-gray-600 font-light">|</span>
+                        <span className="text-xl sm:text-2xl font-black text-white">
+                            {formatCurrencyARS(grupos.subsidios.montoOtorgado)}
+                        </span>
+                    </div>
+                ),
+                enCurso: grupos.subsidios.enCurso.length,
+                rechazadas: grupos.subsidios.rechazadas.length
+            },
+            {
+                key: 'visitas',
+                titulo: 'VISITAS Y REUNIONES',
+                Icon: CalendarDays,
+                titleColor: 'text-indigo-400',
+                borderClass: 'border-indigo-500/25 hover:border-indigo-400/70',
+                valorPrincipal: (
+                    <div className="text-2xl sm:text-3xl font-black text-white">{grupos.visitas.aprobadas.length}</div>
+                ),
+                enCurso: grupos.visitas.enCurso.length,
+                rechazadas: grupos.visitas.rechazadas.length
+            },
+            {
+                key: 'declaraciones',
+                titulo: 'DECLARACIONES DE INTERÉS ENTREGADAS',
+                Icon: Award,
+                titleColor: 'text-purple-400',
+                borderClass: 'border-purple-500/25 hover:border-purple-400/70',
+                valorPrincipal: (
+                    <div className="text-2xl sm:text-3xl font-black text-white">{grupos.declaraciones.aprobadas.length}</div>
+                ),
+                enCurso: grupos.declaraciones.enCurso.length,
+                rechazadas: grupos.declaraciones.rechazadas.length
+            },
+            {
+                key: 'otras',
+                titulo: 'OTRAS GESTIONES REALIZADAS',
+                Icon: FolderKanban,
+                titleColor: 'text-gray-300',
+                borderClass: 'border-gray-700 hover:border-cyan-400/70',
+                valorPrincipal: (
+                    <div className="text-2xl sm:text-3xl font-black text-white">{grupos.otras.aprobadas.length}</div>
+                ),
+                enCurso: grupos.otras.enCurso.length,
+                rechazadas: grupos.otras.rechazadas.length
+            }
+        ];
 
         return (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                <div className="bg-gray-900/70 border border-emerald-500/25 rounded-2xl p-4 sm:p-5 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">Subsidios</span>
-                        <DollarSign className="h-4 w-4 text-emerald-400" />
-                    </div>
-                    <div className="text-xl sm:text-2xl font-black text-white">{formatCurrency(sub.montoTotalOtorgado)}</div>
-                    <div className="text-xs text-gray-400 flex flex-wrap gap-2">
-                        <span className="text-emerald-300 font-semibold">{sub.aprobados || 0} aprob.</span>
-                        <span>·</span>
-                        <span>{sub.pendientes || 0} pend.</span>
-                        <span>·</span>
-                        <span>Total: {sub.total || 0}</span>
-                    </div>
-                    <div className="text-[11px] text-gray-500">
-                        Dinero: {sub.enDinero || 0} · Especie: {sub.enEspecie || 0}
-                    </div>
-                </div>
-
-                <div className="bg-gray-900/70 border border-indigo-500/25 rounded-2xl p-4 sm:p-5 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">Agenda / Reuniones</span>
-                        <CalendarDays className="h-4 w-4 text-indigo-400" />
-                    </div>
-                    <div className="text-xl sm:text-2xl font-black text-white">{ag.total || 0}</div>
-                    <div className="flex flex-wrap items-center gap-3 text-xs">
-                        <span className="inline-flex items-center gap-1 text-emerald-300 font-semibold">
-                            <CheckCircle2 className="h-3.5 w-3.5" /> {ag.realizadas || 0} realizadas
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-amber-300 font-semibold">
-                            <Clock className="h-3.5 w-3.5" /> {ag.pendientes || 0} pendientes
-                        </span>
-                    </div>
-                </div>
-
-                <div className="bg-gray-900/70 border border-purple-500/25 rounded-2xl p-4 sm:p-5 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-purple-400">Declaraciones de Interés</span>
-                        <Award className="h-4 w-4 text-purple-400" />
-                    </div>
-                    <div className="text-xl sm:text-2xl font-black text-white">{dec.total || 0}</div>
-                    <div className="text-xs text-gray-400 flex items-center gap-2">
-                        <span className="text-emerald-300 font-semibold">{dec.aprobadas || 0} aprobadas</span>
-                        <span>·</span>
-                        <span className="text-amber-300">{dec.pendientes || 0} pendientes</span>
-                    </div>
-                </div>
-
-                <div className="bg-gray-900/70 border border-gray-700 rounded-2xl p-4 sm:p-5 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-gray-300">
-                            {extraBeneficiariosUnicos !== null ? 'Total Territorial' : 'Otros / Gestiones'}
-                        </span>
-                        <FolderKanban className="h-4 w-4 text-gray-400" />
-                    </div>
-                    <div className="text-xl sm:text-2xl font-black text-white">
-                        {extraBeneficiariosUnicos !== null ? `${resumen.totalSolicitudes || 0} sol.` : (otros.total || 0)}
-                    </div>
-                    <div className="text-xs text-gray-400">
-                        {extraBeneficiariosUnicos !== null ? (
-                            <span><strong className="text-white">{extraBeneficiariosUnicos}</strong> beneficiarios únicos</span>
-                        ) : (
-                            <span>{otros.resueltos || 0} resueltos · {otros.pendientes || 0} pendientes</span>
-                        )}
-                    </div>
-                    <div className="text-[10px] text-gray-500">
-                        Preparado para Proyectos y Gestiones
-                    </div>
-                </div>
+                {cards.map(({ key, titulo, Icon, titleColor, borderClass, valorPrincipal, enCurso, rechazadas }) => (
+                    <button
+                        key={key}
+                        type="button"
+                        data-testid={`card-auditor-${key}`}
+                        onClick={() => setModalCategoria(key)}
+                        className={`text-left bg-gray-900/70 border rounded-2xl p-4 sm:p-5 space-y-2.5 transition-all cursor-pointer hover:shadow-lg hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 ${borderClass}`}
+                    >
+                        <div className="flex items-start justify-between gap-2">
+                            <span className={`text-[11px] font-extrabold uppercase tracking-wider leading-tight ${titleColor}`}>
+                                {titulo}
+                            </span>
+                            <Icon className={`h-4 w-4 shrink-0 ${titleColor}`} />
+                        </div>
+                        <div>{valorPrincipal}</div>
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 text-amber-300 font-semibold">
+                                <Clock className="h-3.5 w-3.5 shrink-0" />
+                                {enCurso} en curso
+                            </span>
+                            {rechazadas > 0 && (
+                                <span className="text-[11px] text-red-400 font-semibold">
+                                    {rechazadas} rech.
+                                </span>
+                            )}
+                        </div>
+                    </button>
+                ))}
             </div>
         );
     };
 
-    const renderTablaSolicitudes = (rawSolicitudes, tituloExport) => {
-        const solicitudes = filtrarPorAnioSiAplica(rawSolicitudes);
+    const renderTablaSolicitudes = (solicitudes) => {
         return (
             <div className="bg-gray-900/70 border border-gray-800 rounded-2xl overflow-hidden">
                 <div className="px-4 sm:px-5 py-3.5 border-b border-gray-800 flex flex-wrap items-center justify-between gap-2">
@@ -239,38 +272,19 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                         <FileText className="h-4 w-4 text-indigo-400" />
                         Historial ({solicitudes.length})
                     </h4>
-                    <div className="flex flex-wrap items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setSoloAnioActual(prev => !prev)}
-                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer transition-colors ${
-                                soloAnioActual
-                                    ? 'bg-indigo-600/25 border-indigo-500 text-indigo-200'
-                                    : 'bg-gray-800 border-gray-700 text-gray-400 hover:text-white'
-                            }`}
-                        >
-                            {soloAnioActual ? `Solo ${currentYear}` : 'Todo el histórico'}
-                        </button>
-                        {solicitudes.length > 0 && (
-                            <button
-                                type="button"
-                                onClick={() => handleExportarHistorial(tituloExport, solicitudes)}
-                                className="px-3 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
-                            >
-                                <Download className="h-3.5 w-3.5" /> Excel
-                            </button>
-                        )}
-                    </div>
+                    <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-gray-800 border border-gray-700 text-gray-300">
+                        Período: {etiquetaPeriodo(periodo)}
+                    </span>
                 </div>
                 {solicitudes.length === 0 ? (
                     <div className="p-8 text-center text-sm text-gray-500">
-                        No se registran solicitudes para este criterio.
+                        No se registran solicitudes para este criterio en el período seleccionado.
                     </div>
                 ) : (
                     <>
                         {/* Vista móvil: tarjetas táctiles */}
                         <div className="md:hidden divide-y divide-gray-800/70">
-                            {solicitudes.map(s => (
+                            {solicitudes.map((s) => (
                                 <div
                                     key={s.id}
                                     onClick={() => onVerSolicitud && onVerSolicitud(s.id)}
@@ -296,7 +310,7 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                                     <div className="flex items-center justify-between text-[11px] text-gray-400 pt-1">
                                         <span>{s.entryDate || '-'} · {s.responsableNombre}</span>
                                         {s.amount ? (
-                                            <span className="font-bold text-emerald-300">{formatCurrency(s.amount)}</span>
+                                            <span className="font-bold text-emerald-300">{formatCurrencyARS(s.amount)}</span>
                                         ) : (
                                             <span className="text-indigo-400 font-bold flex items-center gap-1">
                                                 <Eye className="h-3 w-3" /> Detalle
@@ -324,7 +338,7 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-gray-800/70">
-                                    {solicitudes.map(s => (
+                                    {solicitudes.map((s) => (
                                         <tr key={s.id} className="hover:bg-gray-800/40 transition-colors">
                                             <td className="px-4 py-3 font-mono font-bold text-indigo-400">#{s.id}</td>
                                             <td className="px-4 py-3 text-gray-300 whitespace-nowrap">{s.entryDate || '-'}</td>
@@ -353,7 +367,7 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                                                 {s.description || '-'}
                                             </td>
                                             <td className="px-4 py-3 font-semibold text-emerald-300 whitespace-nowrap">
-                                                {s.amount ? formatCurrency(s.amount) : '-'}
+                                                {s.amount ? formatCurrencyARS(s.amount) : '-'}
                                             </td>
                                             <td className="px-4 py-3">
                                                 <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${statusBadgeClass(s.status)}`}>
@@ -408,11 +422,23 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                             <MapPin className="h-3.5 w-3.5 shrink-0" /> Localidad
                         </button>
                     </div>
-                    <p className="text-xs text-gray-400">
-                        {modo === 'beneficiario'
-                            ? 'Buscá por Nombre, Institución, DNI o N° de Orden.'
-                            : 'Seleccioná una localidad y barrio para ver su historial.'}
-                    </p>
+
+                    {/* Selector compacto de período (Año actual por defecto, últimos 5 años, histórico) */}
+                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
+                        <span className="text-xs text-gray-400 font-semibold">Período:</span>
+                        <select
+                            data-testid="select-periodo-historial"
+                            value={periodo}
+                            onChange={(e) => setPeriodo(e.target.value)}
+                            className="bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 text-xs font-bold text-white outline-none focus:ring-2 focus:ring-indigo-500"
+                        >
+                            {periodoOptions.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
                 </div>
 
                 {modo === 'beneficiario' ? (
@@ -454,7 +480,7 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                                 className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500"
                             >
                                 <option value="">Seleccionar localidad...</option>
-                                {locations.map(l => (
+                                {locations.map((l) => (
                                     <option key={l.id} value={l.id}>{l.name}</option>
                                 ))}
                             </select>
@@ -473,7 +499,7 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                                     className="w-full bg-gray-900 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white outline-none focus:ring-2 focus:ring-indigo-500"
                                 >
                                     <option value="">Todos los barrios</option>
-                                    {detalleLocalidad.localidad.barriosDisponibles.map(b => (
+                                    {detalleLocalidad.localidad.barriosDisponibles.map((b) => (
                                         <option key={b} value={b}>{b}</option>
                                     ))}
                                 </select>
@@ -488,7 +514,7 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                             Coincidencias ({candidatos.length}) — tocá para ver historial:
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
-                            {candidatos.map(c => (
+                            {candidatos.map((c) => (
                                 <button
                                     key={c.id}
                                     type="button"
@@ -531,7 +557,8 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
 
             {modo === 'beneficiario' && !cargandoDetalle && detalleBeneficiario && (
                 <div className="space-y-4 sm:space-y-5" data-testid="detalle-beneficiario-auditor">
-                    <div className="bg-gray-800/70 border border-gray-700 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    {/* Cabecera Beneficiario con botón Resumen y Solicitudes Totales (Captura 2) */}
+                    <div className="bg-gray-800/70 border border-gray-700 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div className="flex items-start sm:items-center gap-3 min-w-0">
                             <div className="p-2.5 sm:p-3 rounded-2xl bg-indigo-500/15 text-indigo-400 shrink-0">
                                 {detalleBeneficiario.beneficiario.type === 'Institucional'
@@ -558,14 +585,31 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
                                 </div>
                             </div>
                         </div>
-                        <div className="flex sm:flex-col items-baseline sm:items-end justify-between border-t sm:border-t-0 border-gray-700/60 pt-2 sm:pt-0">
-                            <div className="text-[11px] text-gray-400 uppercase font-bold sm:order-2">Solicitudes totales</div>
-                            <div className="text-xl sm:text-2xl font-black text-white sm:order-1">{detalleBeneficiario.resumen.totalSolicitudes}</div>
+
+                        <div className="flex items-center justify-between md:justify-end gap-4 border-t md:border-t-0 border-gray-700/60 pt-3 md:pt-0 shrink-0">
+                            <button
+                                type="button"
+                                data-testid="btn-resumen-historial"
+                                onClick={() => setResumenModalOpen(true)}
+                                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-md shadow-indigo-900/30 transition-all cursor-pointer"
+                            >
+                                <BarChart3 className="h-4 w-4" />
+                                Resumen
+                            </button>
+                            <div className="h-9 w-px bg-gray-700/80 hidden sm:block" />
+                            <div className="text-right">
+                                <div className="text-xl sm:text-2xl font-black text-white leading-none">
+                                    {solicitudesBeneficiarioFiltradas.length}
+                                </div>
+                                <div className="text-[10px] text-gray-400 uppercase font-bold tracking-wider mt-1">
+                                    Solicitudes totales
+                                </div>
+                            </div>
                         </div>
                     </div>
 
-                    {renderTarjetasResumen(detalleBeneficiario.resumen)}
-                    {renderTablaSolicitudes(detalleBeneficiario.solicitudes, detalleBeneficiario.beneficiario.name)}
+                    {renderTarjetasInteractivas(gruposBeneficiario)}
+                    {renderTablaSolicitudes(solicitudesBeneficiarioFiltradas)}
                 </div>
             )}
 
@@ -577,13 +621,82 @@ export default function AuditorHistorialTab({ onVerSolicitud, initialPersonId = 
 
             {modo === 'localidad' && !cargandoLocalidad && detalleLocalidad && (
                 <div className="space-y-4 sm:space-y-5" data-testid="detalle-localidad-auditor">
-                    {renderTarjetasResumen(detalleLocalidad.resumen, detalleLocalidad.resumen.beneficiariosUnicos)}
-                    {renderTablaSolicitudes(
-                        detalleLocalidad.solicitudes,
-                        `${detalleLocalidad.localidad.name}_${detalleLocalidad.localidad.barrioFiltro || 'todos'}`
-                    )}
+                    {/* Cabecera Localidad homogénea con botón Resumen y Solicitudes Totales */}
+                    <div className="bg-gray-800/70 border border-gray-700 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className="flex items-start sm:items-center gap-3 min-w-0">
+                            <div className="p-2.5 sm:p-3 rounded-2xl bg-indigo-500/15 text-indigo-400 shrink-0">
+                                <MapPin className="h-5 w-5 sm:h-6 sm:w-6" />
+                            </div>
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="text-base sm:text-lg font-black text-white break-words">
+                                        {detalleLocalidad.localidad.name}
+                                        {detalleLocalidad.localidad.barrioFiltro ? ` — ${detalleLocalidad.localidad.barrioFiltro}` : ''}
+                                    </h3>
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                                        Localidad
+                                    </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 mt-1">
+                                    <span className="flex items-center gap-1">
+                                        <Users className="h-3.5 w-3.5" />
+                                        <strong className="text-white">{beneficiariosUnicosLocalidad}</strong> beneficiarios únicos
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-between md:justify-end gap-4 border-t md:border-t-0 border-gray-700/60 pt-3 md:pt-0 shrink-0">
+                            <button
+                                type="button"
+                                data-testid="btn-resumen-historial"
+                                onClick={() => setResumenModalOpen(true)}
+                                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-md shadow-indigo-900/30 transition-all cursor-pointer"
+                            >
+                                <BarChart3 className="h-4 w-4" />
+                                Resumen
+                            </button>
+                            <div className="h-9 w-px bg-gray-700/80 hidden sm:block" />
+                            <div className="text-right">
+                                <div className="text-xl sm:text-2xl font-black text-white leading-none">
+                                    {solicitudesLocalidadFiltradas.length}
+                                </div>
+                                <div className="text-[10px] text-gray-400 uppercase font-bold tracking-wider mt-1">
+                                    Solicitudes totales
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {renderTarjetasInteractivas(gruposLocalidad)}
+                    {renderTablaSolicitudes(solicitudesLocalidadFiltradas)}
                 </div>
             )}
+
+            {/* Modal de detalle por categoría (Capturas 3, 4, 5 y 6) */}
+            <CategoriaDetalleModal
+                isOpen={Boolean(modalCategoria)}
+                categoriaKey={modalCategoria}
+                grupos={gruposActivos}
+                entidadNombre={nombreEntidadActiva}
+                esLocalidad={modo === 'localidad'}
+                periodoLabel={etiquetaPeriodo(periodo)}
+                onClose={() => setModalCategoria(null)}
+                onVerSolicitud={onVerSolicitud}
+            />
+
+            {/* Modal de Resumen Global imprimible (Captura 7) */}
+            <ResumenGlobalModal
+                isOpen={resumenModalOpen}
+                grupos={gruposActivos}
+                entidadNombre={nombreEntidadActiva}
+                esLocalidad={modo === 'localidad'}
+                periodo={periodo}
+                periodoOptions={periodoOptions}
+                onChangePeriodo={setPeriodo}
+                onClose={() => setResumenModalOpen(false)}
+                onVerSolicitud={onVerSolicitud}
+            />
         </div>
     );
 }

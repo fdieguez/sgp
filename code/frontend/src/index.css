@@ -2,97 +2,503 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Custom Styles if needed, but prefer Tailwind utilities */
 body {
     @apply bg-gray-50 text-gray-900;
 }
 
-/* Modo Daltónico (Protanopia / Deuteranopia) Overrides 
-   Cambia el Verde por Azul y el Rojo por Naranja */
-.colorblind-mode .bg-green-500 { background-color: #3b82f6 !important; } 
-.colorblind-mode .text-green-500 { color: #3b82f6 !important; }
-.colorblind-mode .border-green-500 { border-color: #3b82f6 !important; }
-.colorblind-mode .bg-green-900\/30 { background-color: rgba(30, 58, 138, 0.3) !important; }
-.colorblind-mode .bg-green-900\/40 { background-color: rgba(30, 58, 138, 0.4) !important; }
-.colorblind-mode .text-green-400 { color: #60a5fa !important; }
-.colorblind-mode .border-green-800 { border-color: #1e3a8a !important; }
-.colorblind-mode .shadow-\[0_0_8px_rgba\(34\,197\,94\,0\.6\)\] { box-shadow: 0 0 8px rgba(59, 130, 246, 0.6) !important; }
+/* ============================================================================
+   MODO DALTÓNICO EN TEMA OSCURO (Protanopía / Deuteranopía - Paleta Okabe-Ito)
+   Reemplaza Verde por Azul Petróleo/Cielo y Rojo por Naranja Bermellón
+   ============================================================================ */
+.colorblind-mode .bg-green-500,
+.colorblind-mode .bg-emerald-500,
+.colorblind-mode .bg-emerald-600 { background-color: #0072b2 !important; }
+.colorblind-mode .text-green-500,
+.colorblind-mode .text-green-400,
+.colorblind-mode .text-emerald-400,
+.colorblind-mode .text-emerald-300 { color: #56b4e9 !important; }
+.colorblind-mode .border-green-500,
+.colorblind-mode .border-emerald-500\/25,
+.colorblind-mode .border-emerald-500\/30,
+.colorblind-mode .border-emerald-500\/35,
+.colorblind-mode .border-emerald-500\/40 { border-color: #0072b2 !important; }
+.colorblind-mode .bg-green-900\/30,
+.colorblind-mode .bg-green-900\/40,
+.colorblind-mode .bg-emerald-500\/15 { background-color: rgba(0, 114, 178, 0.22) !important; }
+.colorblind-mode .border-green-800 { border-color: #0369a1 !important; }
+.colorblind-mode .shadow-\[0_0_8px_rgba\(34\,197\,94\,0\.6\)\] { box-shadow: 0 0 8px rgba(0, 114, 178, 0.6) !important; }
 
-.colorblind-mode .bg-red-500 { background-color: #f97316 !important; } 
-.colorblind-mode .text-red-500 { color: #f97316 !important; }
-.colorblind-mode .border-red-500 { border-color: #f97316 !important; }
-.colorblind-mode .bg-red-900\/30 { background-color: rgba(124, 45, 18, 0.3) !important; }
-.colorblind-mode .bg-red-900\/40 { background-color: rgba(124, 45, 18, 0.4) !important; }
-.colorblind-mode .text-red-400 { color: #fb923c !important; }
-.colorblind-mode .border-red-800 { border-color: #7c2d12 !important; }
-.colorblind-mode .shadow-\[0_0_8px_rgba\(239\,68\,68\,0\.6\)\] { box-shadow: 0 0 8px rgba(249, 115, 22, 0.6) !important; }
+.colorblind-mode .bg-red-500,
+.colorblind-mode .bg-red-600 { background-color: #d55e00 !important; }
+.colorblind-mode .text-red-500,
+.colorblind-mode .text-red-400,
+.colorblind-mode .text-red-300 { color: #fb923c !important; }
+.colorblind-mode .border-red-500,
+.colorblind-mode .border-red-500\/30,
+.colorblind-mode .border-red-500\/40 { border-color: #d55e00 !important; }
+.colorblind-mode .bg-red-900\/30,
+.colorblind-mode .bg-red-900\/40,
+.colorblind-mode .bg-red-500\/15,
+.colorblind-mode .bg-red-500\/20 { background-color: rgba(213, 94, 0, 0.22) !important; }
+.colorblind-mode .border-red-800 { border-color: #9a3412 !important; }
+.colorblind-mode .shadow-\[0_0_8px_rgba\(239\,68\,68\,0\.6\)\] { box-shadow: 0 0 8px rgba(213, 94, 0, 0.6) !important; }
 
 
-/* ========================================= */
-/* LIGHT MODE MEJORADO (Estándar Profesional)*/
-/* ========================================= */
-.light-mode body { background-color: #f8fafc !important; color: #0f172a !important; }
+/* ============================================================================
+   MODO CLARO INSTITUCIONAL ACCESIBLE — OPCIÓN A (Paleta Universal Okabe-Ito)
+   - Contraste WCAG AA / AAA en toda la interfaz
+   - Seguro de forma nativa para protanopía, deuteranopía y tritanopía
+   - Navbar blanco limpio minimalista y superficies gris perla / blanco puro
+   ============================================================================ */
+.light-mode,
+.light-mode body {
+    background-color: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+
+/* Lienzo principal y contenedores base */
+.light-mode .min-h-screen.bg-gray-900,
+.light-mode .min-h-screen.bg-gray-950 {
+    background-color: #f1f5f9 !important;
+}
+
+/* Navbar blanco minimalista limpio */
+.light-mode nav {
+    background-color: #ffffff !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.06) !important;
+}
+.light-mode nav .bg-indigo-950\/80 {
+    background-color: #eff6ff !important;
+    color: #1d4ed8 !important;
+    border-color: #bfdbfe !important;
+}
+
+/* Tarjetas, contenedores principales y modales */
+.light-mode .bg-gray-800,
+.light-mode .bg-gray-800\/70,
+.light-mode .bg-gray-800\/60,
+.light-mode .bg-gray-800\/50,
+.light-mode .bg-gray-800\/40,
+.light-mode .bg-gray-800\/30 {
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04) !important;
+}
+
+.light-mode .bg-gray-900,
+.light-mode .bg-gray-900\/95,
+.light-mode .bg-gray-900\/90,
+.light-mode .bg-gray-900\/80,
+.light-mode .bg-gray-900\/70,
+.light-mode .bg-gray-900\/60,
+.light-mode .bg-gray-900\/50 {
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+}
+
+/* Bloques internos sutiles (sub-cabeceras, tablas internas, pills inactivas) */
+.light-mode .bg-gray-950,
+.light-mode .bg-gray-950\/80,
+.light-mode .bg-gray-950\/60,
+.light-mode .bg-gray-950\/40,
+.light-mode .bg-gray-900\/40,
+.light-mode .bg-gray-900\/30 {
+    background-color: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+}
+
+.light-mode .bg-gray-700,
+.light-mode .bg-gray-700\/50 {
+    background-color: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+
+/* Modales sobre fondo claro */
+.light-mode .fixed .bg-gray-900 {
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.25) !important;
+}
+.light-mode .fixed .bg-gray-800\/60,
+.light-mode .fixed .bg-gray-800\/80 {
+    background-color: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+}
+
+/* Bordes y divisores */
+.light-mode .border-gray-800,
+.light-mode .border-gray-800\/70,
+.light-mode .border-gray-700,
+.light-mode .border-gray-700\/80,
+.light-mode .border-gray-700\/70,
+.light-mode .border-gray-700\/60,
+.light-mode .border-gray-700\/50,
+.light-mode .border-gray-700\/40,
+.light-mode .border-gray-700\/30 {
+    border-color: #cbd5e1 !important;
+}
+.light-mode .border-gray-600 {
+    border-color: #94a3b8 !important;
+}
+.light-mode .divide-gray-800 > :not([hidden]) ~ :not([hidden]),
+.light-mode .divide-gray-800\/70 > :not([hidden]) ~ :not([hidden]),
+.light-mode .divide-gray-700\/80 > :not([hidden]) ~ :not([hidden]) {
+    border-color: #e2e8f0 !important;
+}
+
+/* Tipografía de alto contraste en modo claro */
 .light-mode .text-white { color: #0f172a !important; }
-
-/* Contenedores y Tarjetas Base */
-.light-mode .bg-gray-900, .light-mode .bg-gray-900\/80 { background-color: #ffffff !important; }
-.light-mode .bg-gray-900\/90 { background-color: #f1f5f9 !important; box-shadow: -4px 0 6px -1px rgba(0,0,0,0.05) !important; }
-.light-mode .bg-gray-800, .light-mode .bg-gray-800\/50, .light-mode .bg-gray-800\/40 { background-color: #ffffff !important; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05) !important; border-color: #e2e8f0 !important; }
-.light-mode .bg-gray-700, .light-mode .bg-gray-700\/50 { background-color: #e2e8f0 !important; color: #1e293b !important; }
-
-/* Bordes en Modo Claro */
-.light-mode .border-gray-700, .light-mode .border-gray-700\/50, .light-mode .border-gray-700\/30 { border-color: #e2e8f0 !important; }
-.light-mode .border-gray-800 { border-color: #f1f5f9 !important; }
-.light-mode .border-gray-600 { border-color: #cbd5e1 !important; }
-
-/* Gráficos y Tarjetas Especiales (Subsidios) */
-.light-mode .from-indigo-900\/40 { --tw-gradient-from: #6366f1 !important; --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important; }
-.light-mode .to-purple-900\/40 { --tw-gradient-to: #a855f7 !important; }
-.light-mode .bg-gradient-to-br { box-shadow: 0 10px 15px -3px rgba(99,102,241,0.2), 0 4px 6px -4px rgba(99,102,241,0.1) !important; color: white !important;}
-
-/* Forzar textos limpios dentro del gradiente especial */
-.light-mode .bg-gradient-to-br .text-indigo-300, .light-mode .bg-gradient-to-br .text-white { color: #ffffff !important; }
-.light-mode .bg-gradient-to-br .text-indigo-300\/60 { color: rgba(255,255,255,0.8) !important; }
-
-/* Analytics Mini Cards (Monto total, Promedio) */
-.light-mode .bg-indigo-900\/10 { background-color: #eef2ff !important; border-color: #c7d2fe !important; }
-.light-mode .bg-gray-900\/30 { background-color: #f8fafc !important; border-color: #e2e8f0 !important; }
-
-/* Textos Generales de la Interface */
+.light-mode .text-gray-100 { color: #0f172a !important; }
+.light-mode .text-gray-200 { color: #1e293b !important; }
 .light-mode .text-gray-300 { color: #334155 !important; }
 .light-mode .text-gray-400 { color: #475569 !important; }
 .light-mode .text-gray-500 { color: #64748b !important; }
 .light-mode .text-gray-600 { color: #94a3b8 !important; }
-.light-mode .text-indigo-400 { color: #4f46e5 !important; font-weight: 600 !important; }
-.light-mode .text-indigo-300 { color: #6366f1 !important; }
-.light-mode .text-indigo-500 { color: #4f46e5 !important; }
 
-/* Inputs y Selects */
-.light-mode input, .light-mode select, .light-mode textarea {
-    background-color: #ffffff !important;
-    border-color: #cbd5e1 !important;
-    color: #0f172a !important;
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05) !important;
+/* Protección estricta de texto blanco dentro de botones/chips saturados */
+.light-mode .bg-indigo-600,
+.light-mode .bg-indigo-500,
+.light-mode .bg-blue-600,
+.light-mode .bg-blue-500,
+.light-mode .bg-purple-600,
+.light-mode .bg-gradient-to-br {
+    color: #ffffff !important;
 }
-.light-mode input:disabled, .light-mode select:disabled { background-color: #f1f5f9 !important; }
-.light-mode input::placeholder { color: #94a3b8 !important; }
+.light-mode .bg-indigo-600 { background-color: #1d4ed8 !important; border-color: #1e40af !important; }
+.light-mode .hover\:bg-indigo-500:hover { background-color: #1e40af !important; color: #ffffff !important; }
+.light-mode .bg-indigo-600 *,
+.light-mode .bg-indigo-500 *,
+.light-mode .bg-blue-600 *,
+.light-mode .bg-emerald-600 *,
+.light-mode .bg-green-600 *,
+.light-mode .bg-red-600 *,
+.light-mode .bg-amber-600 *,
+.light-mode .bg-purple-600 *,
+.light-mode .bg-gradient-to-br .text-white,
+.light-mode .bg-gradient-to-br .text-indigo-300 {
+    color: #ffffff !important;
+}
+.light-mode .bg-emerald-600,
+.light-mode .bg-green-600 {
+    background-color: #0072b2 !important;
+    color: #ffffff !important;
+}
+.light-mode .bg-red-600 {
+    background-color: #c2410c !important;
+    color: #ffffff !important;
+}
 
-/* Efectos Hover */
-.light-mode .hover\:bg-gray-700:hover, .light-mode .hover\:bg-gray-700\/50:hover, .light-mode .hover\:bg-gray-700\/20:hover { background-color: #f1f5f9 !important; border-color: #cbd5e1 !important; }
-.light-mode .hover\:text-white:hover { color: #0f172a !important; }
+/* --- PALETA SEMÁNTICA OKABE-ITO EN MODO CLARO (WCAG AA/AAA) --- */
+
+/* 1. Éxito / Aprobado / Subsidios Otorgados -> Azul Petróleo Okabe-Ito (#0072B2) */
+.light-mode .text-emerald-400,
+.light-mode .text-emerald-300,
+.light-mode .text-green-400,
+.light-mode .text-green-300 {
+    color: #0072b2 !important;
+}
+.light-mode .bg-emerald-500\/15,
+.light-mode .bg-emerald-600\/20,
+.light-mode .bg-emerald-950\/20,
+.light-mode .bg-emerald-950,
+.light-mode .bg-green-950\/30,
+.light-mode .bg-green-900\/20,
+.light-mode .bg-green-900\/30 {
+    background-color: #e0f2fe !important;
+}
+.light-mode .border-emerald-500\/25,
+.light-mode .border-emerald-500\/30,
+.light-mode .border-emerald-500\/35,
+.light-mode .border-emerald-500\/40,
+.light-mode .border-green-800 {
+    border-color: #7dd3fc !important;
+}
+
+/* 2. Primario / Visitas / En Proceso -> Azul Real Profundo (#1D4ED8) */
+.light-mode .text-indigo-400,
+.light-mode .text-indigo-300,
+.light-mode .text-indigo-200,
+.light-mode .text-indigo-500,
+.light-mode .text-blue-400,
+.light-mode .text-blue-300 {
+    color: #1d4ed8 !important;
+}
+.light-mode .bg-indigo-500\/15,
+.light-mode .bg-indigo-500\/20,
+.light-mode .bg-indigo-600\/20,
+.light-mode .bg-indigo-600\/25,
+.light-mode .bg-indigo-900\/10,
+.light-mode .bg-indigo-900\/20,
+.light-mode .bg-indigo-950\/20,
+.light-mode .bg-indigo-950\/30,
+.light-mode .bg-blue-500\/15,
+.light-mode .bg-blue-500\/20,
+.light-mode .bg-blue-900\/20,
+.light-mode .bg-blue-950\/30,
+.light-mode .bg-blue-950 {
+    background-color: #eff6ff !important;
+}
+.light-mode .border-indigo-500\/25,
+.light-mode .border-indigo-500\/30,
+.light-mode .border-indigo-500\/35,
+.light-mode .border-indigo-500\/40,
+.light-mode .border-indigo-900\/50,
+.light-mode .border-blue-500\/30,
+.light-mode .border-blue-500\/35,
+.light-mode .border-blue-800,
+.light-mode .border-blue-900\/50 {
+    border-color: #93c5fd !important;
+}
+
+/* 3. En curso / Pendiente / Advertencia -> Ámbar Ocre Oscuro (#92400E / #B45309) */
+.light-mode .text-amber-400,
+.light-mode .text-amber-300,
+.light-mode .text-yellow-400,
+.light-mode .text-yellow-300,
+.light-mode .text-orange-400,
+.light-mode .text-orange-300 {
+    color: #b45309 !important;
+}
+.light-mode .bg-amber-500\/15,
+.light-mode .bg-amber-500\/20,
+.light-mode .bg-yellow-900\/20,
+.light-mode .bg-yellow-950\/30,
+.light-mode .bg-orange-500\/15 {
+    background-color: #fef3c7 !important;
+}
+.light-mode .border-amber-500\/30,
+.light-mode .border-amber-500\/35,
+.light-mode .border-amber-500\/40,
+.light-mode .border-amber-400,
+.light-mode .border-yellow-800,
+.light-mode .border-yellow-900\/50,
+.light-mode .border-orange-500\/30 {
+    border-color: #f59e0b !important;
+}
+
+/* 4. Rechazado / Demorado / Alerta -> Bermellón Okabe-Ito (#C2410C) */
+.light-mode .text-red-400,
+.light-mode .text-red-300,
+.light-mode .text-rose-400 {
+    color: #c2410c !important;
+}
+.light-mode .bg-red-500\/15,
+.light-mode .bg-red-500\/20,
+.light-mode .bg-red-900\/20,
+.light-mode .bg-red-900\/30,
+.light-mode .bg-red-950\/30 {
+    background-color: #ffedd5 !important;
+}
+.light-mode .border-red-500\/30,
+.light-mode .border-red-500\/40,
+.light-mode .border-red-800,
+.light-mode .border-red-900\/50 {
+    border-color: #fb923c !important;
+}
+
+/* 5. Declaraciones / Resolución -> Violeta Profundo Okabe-Ito (#7E22CE) */
+.light-mode .text-purple-400,
+.light-mode .text-purple-300 {
+    color: #7e22ce !important;
+}
+.light-mode .bg-purple-500\/15,
+.light-mode .bg-purple-500\/20,
+.light-mode .bg-purple-950\/20,
+.light-mode .bg-purple-950\/30,
+.light-mode .bg-purple-950 {
+    background-color: #f3e8ff !important;
+}
+.light-mode .border-purple-500\/25,
+.light-mode .border-purple-500\/30,
+.light-mode .border-purple-500\/35,
+.light-mode .border-purple-500\/40,
+.light-mode .border-purple-900\/50 {
+    border-color: #c084fc !important;
+}
+
+/* 6. Otras Gestiones / Cian -> Teal Profundo (#0E7490) */
+.light-mode .text-cyan-400,
+.light-mode .text-cyan-300 {
+    color: #0e7490 !important;
+}
+.light-mode .bg-cyan-500\/15,
+.light-mode .bg-cyan-950\/20 {
+    background-color: #cffafe !important;
+}
+.light-mode .border-cyan-500\/30,
+.light-mode .border-cyan-500\/40 {
+    border-color: #67e8f9 !important;
+}
+
+/* Gradientes especiales */
+.light-mode .from-indigo-900\/40 {
+    --tw-gradient-from: #1d4ed8 !important;
+    --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+}
+.light-mode .to-purple-900\/40 {
+    --tw-gradient-to: #6d28d9 !important;
+}
+.light-mode .bg-gradient-to-br {
+    box-shadow: 0 10px 15px -3px rgba(29, 78, 216, 0.2), 0 4px 6px -4px rgba(29, 78, 216, 0.1) !important;
+}
+.light-mode .bg-gradient-to-br .text-indigo-300\/60 {
+    color: rgba(255, 255, 255, 0.85) !important;
+}
+
+/* Inputs, Selects y Textareas */
+.light-mode input,
+.light-mode select,
+.light-mode textarea {
+    background-color: #ffffff !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+}
+.light-mode select option {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+}
+.light-mode input:disabled,
+.light-mode select:disabled {
+    background-color: #f1f5f9 !important;
+    color: #64748b !important;
+}
+.light-mode input::placeholder,
+.light-mode textarea::placeholder {
+    color: #64748b !important;
+}
+
+/* Select transparente dentro de pills de período */
+.light-mode select.bg-transparent {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    color: #1d4ed8 !important;
+}
+
+/* Hovers */
+.light-mode .hover\:bg-gray-800:hover,
+.light-mode .hover\:bg-gray-800\/60:hover,
+.light-mode .hover\:bg-gray-800\/50:hover,
+.light-mode .hover\:bg-gray-800\/40:hover,
+.light-mode .hover\:bg-gray-700:hover,
+.light-mode .hover\:bg-gray-700\/50:hover,
+.light-mode .hover\:bg-gray-700\/20:hover {
+    background-color: #e2e8f0 !important;
+}
+.light-mode .hover\:text-white:hover {
+    color: #0f172a !important;
+}
+.light-mode .hover\:bg-indigo-600:hover {
+    background-color: #1d4ed8 !important;
+    color: #ffffff !important;
+}
+.light-mode .hover\:bg-indigo-600:hover * {
+    color: #ffffff !important;
+}
 
 /* Tablas */
-.light-mode th { background-color: #f8fafc !important; color: #475569 !important; border-bottom: 2px solid #e2e8f0 !important; }
-.light-mode td { border-bottom-color: #f1f5f9 !important; }
-.light-mode tr.border-gray-800 { border-color: #f1f5f9 !important; }
+.light-mode thead,
+.light-mode th {
+    background-color: #f1f5f9 !important;
+    color: #334155 !important;
+    border-bottom-color: #cbd5e1 !important;
+}
+.light-mode td {
+    border-bottom-color: #e2e8f0 !important;
+}
 
-/* Status Badges en Claro para las tarjetas pequeñas arriba */
-.light-mode .bg-yellow-900\/20 { background-color: #fef9c3 !important; border-color: #fef08a !important; }
-.light-mode .bg-blue-900\/20 { background-color: #e0f2fe !important; border-color: #bae6fd !important; }
-.light-mode .bg-green-900\/20 { background-color: #dcfce3 !important; border-color: #bbf7d0 !important; }
-.light-mode .bg-indigo-900\/20 { background-color: #e0e7ff !important; border-color: #c7d2fe !important; }
+/* Recharts en modo claro */
+.light-mode .recharts-cartesian-grid line {
+    stroke: #e2e8f0 !important;
+}
+.light-mode .recharts-text {
+    fill: #334155 !important;
+}
+.light-mode .recharts-default-tooltip {
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    color: #0f172a !important;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12) !important;
+}
+.light-mode .recharts-tooltip-label,
+.light-mode .recharts-tooltip-item {
+    color: #0f172a !important;
+}
 
-.light-mode .border-yellow-800 { border-color: #fef08a !important; }
-.light-mode .border-blue-800 { border-color: #bae6fd !important; }
-.light-mode .border-green-800 { border-color: #bbf7d0 !important; }
-.light-mode .border-indigo-800 { border-color: #c7d2fe !important; }
+
+/* ============================================================================
+   IMPRESIÓN LIMPIA A4 DEL MODAL "RESUMEN DEL BENEFICIARIO / LOCALIDAD"
+   Fondo blanco puro, tipografía negra y sin recortes de scroll
+   ============================================================================ */
+@media print {
+    @page {
+        size: A4 portrait;
+        margin: 12mm;
+    }
+
+    body.printing-auditor-resumen {
+        background: #ffffff !important;
+        color: #000000 !important;
+    }
+
+    body.printing-auditor-resumen * {
+        visibility: hidden !important;
+    }
+
+    body.printing-auditor-resumen .auditor-resumen-backdrop,
+    body.printing-auditor-resumen .auditor-resumen-printable,
+    body.printing-auditor-resumen .auditor-resumen-printable * {
+        visibility: visible !important;
+    }
+
+    body.printing-auditor-resumen .auditor-resumen-backdrop {
+        position: static !important;
+        inset: auto !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+        display: block !important;
+    }
+
+    body.printing-auditor-resumen .auditor-resumen-printable {
+        position: static !important;
+        max-width: 100% !important;
+        max-height: none !important;
+        width: 100% !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        border: none !important;
+        box-shadow: none !important;
+        border-radius: 0 !important;
+    }
+
+    body.printing-auditor-resumen .auditor-resumen-printable * {
+        color: #000000 !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        overflow: visible !important;
+        max-height: none !important;
+    }
+
+    body.printing-auditor-resumen .auditor-resumen-printable thead th {
+        background-color: #f1f5f9 !important;
+        border-bottom: 1.5px solid #000000 !important;
+        font-weight: 700 !important;
+    }
+
+    body.printing-auditor-resumen .auditor-resumen-printable td,
+    body.printing-auditor-resumen .auditor-resumen-printable tr {
+        border-color: #cbd5e1 !important;
+    }
+
+    body.printing-auditor-resumen .auditor-resumen-printable .rounded-2xl {
+        border: 1px solid #94a3b8 !important;
+        border-radius: 8px !important;
+    }
+
+    body.printing-auditor-resumen .auditor-resumen-printable .print\:hidden {
+        display: none !important;
+    }
+}

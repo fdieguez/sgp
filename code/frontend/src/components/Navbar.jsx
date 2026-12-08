@@ -1,11 +1,13 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Briefcase, Settings, HelpCircle, LogOut, Users } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
+import { Briefcase, Settings, HelpCircle, LogOut, Users, Sun, Moon } from 'lucide-react';
 import { APP_VERSION_LABEL } from '../config/version';
 import NotificationBell from './NotificationBell';
 
 export default function Navbar() {
     const { user, logout, allRoles, activeTipoResolucion } = useAuth();
+    const { theme, toggleTheme } = useTheme();
     const navigate = useNavigate();
 
     const handleLogout = () => {
@@ -60,6 +62,22 @@ export default function Navbar() {
                             >
                                 <Users className="h-5 w-5 text-indigo-400" />
                                 <span className="hidden sm:inline">Cambiar Rol</span>
+                            </button>
+                        )}
+                        {user && (
+                            <button
+                                type="button"
+                                data-testid="navbar-theme-toggle"
+                                onClick={toggleTheme}
+                                className="flex items-center gap-1.5 p-2 sm:px-2.5 sm:py-2 rounded-md hover:bg-gray-700 text-gray-300 hover:text-white transition-colors cursor-pointer"
+                                title={theme === 'light' ? 'Cambiar a Modo Oscuro' : 'Cambiar a Modo Claro (accesible)'}
+                                aria-label={theme === 'light' ? 'Cambiar a Modo Oscuro' : 'Cambiar a Modo Claro'}
+                            >
+                                {theme === 'light' ? (
+                                    <Moon className="h-5 w-5 text-indigo-400" />
+                                ) : (
+                                    <Sun className="h-5 w-5 text-amber-400" />
+                                )}
                             </button>
                         )}
                         {user && (
