@@ -593,7 +593,7 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                         person: initialData.person || { name: '', phone: '', dni: '', type: '', subType: '', socialMedia: '' },
                         tema: initialData.tema || '',
                         locationName: resolvedLocationName,
-                        barrio: resolvedBarrio,
+                        barrio: resolvedBarrio && resolvedBarrio.trim().toLowerCase() === 'otro' ? 'Otro' : resolvedBarrio,
                         direccion: initialData.direccion || '',
                         fechaEvento: formatDateISO(initialData.fechaEvento),
                         responsableId: initialData.responsable?.id || '',
@@ -735,15 +735,19 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
     const citiesFromSource = sourceLocations.filter(l => l.type?.toUpperCase() === 'CITY' || l.type?.toUpperCase() === 'LOCALITY');
     const availableCities = citiesFromSource.length > 0 ? citiesFromSource : DEFAULT_CITIES;
     const selectedCity = availableCities.find(c => c.name.toLowerCase() === (formData.locationName || '').trim().toLowerCase());
-    const availableNeighborhoods = selectedCity
-        ? [
-            ...locations.filter(l => {
+    const cityNeighborhoods = selectedCity
+        ? locations
+            .filter(l => {
                 if (l.type !== 'NEIGHBORHOOD' || !l.parent) return false;
                 const parentId = typeof l.parent === 'object' ? l.parent.id : l.parent;
                 return parentId === selectedCity.id;
-            }),
-            { id: 'OTRO', name: 'Otro' }
-          ]
+            })
+            .map(l => ((l.name || '').trim().toLowerCase() === 'otro' ? { ...l, name: 'Otro' } : l))
+        : [];
+    // Evitar duplicar la opción "Otro" si la localidad ya la posee registrada en base de datos
+    const hasOtroNeighborhood = cityNeighborhoods.some(n => (n.name || '').trim().toLowerCase() === 'otro');
+    const availableNeighborhoods = selectedCity
+        ? (hasOtroNeighborhood ? cityNeighborhoods : [...cityNeighborhoods, { id: 'OTRO', name: 'Otro' }])
         : [{ id: 'OTRO', name: 'Otro' }];
 
 

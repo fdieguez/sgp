@@ -456,7 +456,8 @@ public class SolicitudService {
         // 2. Procesar Ubicación (usando locationName y barrio del payload del frontend)
         if (solicitud.getLocationName() != null && !solicitud.getLocationName().trim().isEmpty()) {
             final String cityName = solicitud.getLocationName().trim();
-            final String inputBarrio = (solicitud.getBarrio() != null && !solicitud.getBarrio().trim().isEmpty()) ? solicitud.getBarrio().trim() : null;
+            final String rawBarrio = (solicitud.getBarrio() != null && !solicitud.getBarrio().trim().isEmpty()) ? solicitud.getBarrio().trim() : null;
+            final String inputBarrio = (rawBarrio != null && "otro".equalsIgnoreCase(rawBarrio)) ? "Otro" : rawBarrio;
 
             // Buscar o crear Ciudad
             Location cityLocation = locationRepository.findFirstByNameAndType(cityName, "CITY")
@@ -643,8 +644,9 @@ public class SolicitudService {
         // 2. Actualizar ubicación usando los campos planos del DTO (Solo si tiene permiso sobre carga original - Punto 6)
         if (canEditInitialData && dto.getLocationName() != null && !dto.getLocationName().trim().isEmpty()) {
             final String cityName = dto.getLocationName().trim();
-            final String inputBarrio = (dto.getBarrio() != null && !dto.getBarrio().trim().isEmpty())
+            final String rawBarrio = (dto.getBarrio() != null && !dto.getBarrio().trim().isEmpty())
                     ? dto.getBarrio().trim() : null;
+            final String inputBarrio = (rawBarrio != null && "otro".equalsIgnoreCase(rawBarrio)) ? "Otro" : rawBarrio;
 
             Location cityLocation = locationRepository.findFirstByNameAndType(cityName, "CITY")
                     .orElseGet(() -> locationRepository.findFirstByNameAndType(cityName, "LOCALITY")

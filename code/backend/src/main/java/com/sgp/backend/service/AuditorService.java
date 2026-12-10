@@ -154,11 +154,15 @@ public class AuditorService {
                 .filter(s -> perteneceALocalidad(s.getLocation(), locationId))
                 .collect(Collectors.toList());
 
-        // Barrios presentes en esta localidad para filtro secundario
-        List<String> barriosDisponibles = solicitudesLocalidad.stream()
-                .map(this::resolveBarrioName)
-                .filter(b -> b != null && !b.isBlank() && !"-".equals(b))
-                .distinct()
+        // Barrios presentes en esta localidad para filtro secundario (unificados sin distinguir mayúsculas)
+        Map<String, String> barriosUnicosMap = new LinkedHashMap<>();
+        for (Solicitud s : solicitudesLocalidad) {
+            String b = resolveBarrioName(s);
+            if (b != null && !b.isBlank() && !"-".equals(b)) {
+                barriosUnicosMap.putIfAbsent(b.toLowerCase(Locale.ROOT), b);
+            }
+        }
+        List<String> barriosDisponibles = barriosUnicosMap.values().stream()
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .collect(Collectors.toList());
 
@@ -704,6 +708,7 @@ public class AuditorService {
 
         Map<String, long[]> porBarrioCant = new LinkedHashMap<>();
         Map<String, BigDecimal> porBarrioMonto = new LinkedHashMap<>();
+        Map<String, String> porBarrioLabel = new LinkedHashMap<>();
 
         Map<String, long[]> porProvCant = new LinkedHashMap<>();
         Map<String, BigDecimal> porProvMonto = new LinkedHashMap<>();
@@ -766,8 +771,13 @@ public class AuditorService {
 
             String barrioName = resolveBarrioName(s);
             if (barrioName != null && !barrioName.isBlank() && !"-".equals(barrioName)) {
-                porBarrioCant.computeIfAbsent(barrioName, k -> new long[]{0L})[0]++;
-                porBarrioMonto.merge(barrioName, montoEfectivo, BigDecimal::add);
+                // Agrupar sin distinguir mayúsculas/minúsculas para evitar duplicados como "otro" y "Otro"
+                String barrioKey = barrioName.toLowerCase(Locale.ROOT);
+                porBarrioLabel.merge(barrioKey, barrioName, (actual, nueva) ->
+                        actual.equals(actual.toLowerCase(Locale.ROOT)) && !nueva.equals(nueva.toLowerCase(Locale.ROOT))
+                                ? nueva : actual);
+                porBarrioCant.computeIfAbsent(barrioKey, k -> new long[]{0L})[0]++;
+                porBarrioMonto.merge(barrioKey, montoEfectivo, BigDecimal::add);
             }
 
             // Proveedor / Canal (¿Por dónde? o atributo Proveedor en JSON)
@@ -798,6 +808,15 @@ public class AuditorService {
                 .limit(15)
                 .collect(Collectors.toList());
 
+        Map<String, long[]> porBarrioCantFinal = new LinkedHashMap<>();
+        Map<String, BigDecimal> porBarrioMontoFinal = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : porBarrioLabel.entrySet()) {
+            String key = entry.getKey();
+            String label = entry.getValue();
+            porBarrioCantFinal.put(label, porBarrioCant.get(key));
+            porBarrioMontoFinal.put(label, porBarrioMonto.getOrDefault(key, BigDecimal.ZERO));
+        }
+
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("cantidadSubsidios", cantidadSubsidios);
         result.put("aprobados", aprobados);
@@ -810,7 +829,7 @@ public class AuditorService {
         result.put("tiposBeneficiario", tiposBeneficiarioList);
         result.put("porTipoSubsidio", buildCantidadMontoList(porTipoSubCant, porTipoSubMonto, "tipo"));
         result.put("porLocalidad", buildCantidadMontoList(porLocCant, porLocMonto, "localidad"));
-        result.put("porBarrio", buildCantidadMontoList(porBarrioCant, porBarrioMonto, "barrio"));
+        result.put("porBarrio", buildCantidadMontoList(porBarrioCantFinal, porBarrioMontoFinal, "barrio"));
         result.put("porProveedor", buildCantidadMontoList(porProvCant, porProvMonto, "proveedor"));
         result.put("mayoresBeneficiarios", mayoresBeneficiarios);
         return result;
@@ -1033,13 +1052,25 @@ public class AuditorService {
     }
 
     private String resolveBarrioName(Solicitud s) {
+        String raw = null;
         if (s.getLocation() != null && "NEIGHBORHOOD".equalsIgnoreCase(s.getLocation().getType())) {
-            return s.getLocation().getName();
+            raw = s.getLocation().getName();
+        } else if (s.getBarrio() != null && !s.getBarrio().isBlank()) {
+            raw = s.getBarrio();
         }
-        if (s.getBarrio() != null && !s.getBarrio().isBlank()) {
-            return s.getBarrio().trim();
-        }
-        return "-";
+        return normalizarNombreBarrio(raw);
+    }
+
+    /**
+     * Normaliza el nombre de un barrio limpiando espacios redundantes y unificando
+     * cualquier variante de capitalización de "Otro" (por ejemplo, "otro" -> "Otro").
+     */
+    private String normalizarNombreBarrio(String raw) {
+        if (raw == null) return "-";
+        String limpio = raw.trim().replaceAll("\\s+", " ");
+        if (limpio.isEmpty() || "-".equals(limpio)) return "-";
+        if ("otro".equalsIgnoreCase(limpio)) return "Otro";
+        return limpio;
     }
 
     private String formatUserName(User u) {

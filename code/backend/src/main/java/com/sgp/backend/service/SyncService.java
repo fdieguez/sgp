@@ -394,15 +394,18 @@ public class SyncService {
             return null;
         }
 
+        final String cleanBarrio = neighborhoodName != null ? neighborhoodName.trim() : "";
+        final String normalizedBarrio = "otro".equalsIgnoreCase(cleanBarrio) ? "Otro" : cleanBarrio;
+
         try {
             return locationRepository.findByParent(parentCity).stream()
-                    .filter(loc -> loc.getName().equalsIgnoreCase(neighborhoodName))
+                    .filter(loc -> loc.getName().equalsIgnoreCase(normalizedBarrio))
                     .findFirst()
                     .orElseGet(() -> {
-                        // log.info("Creating new Neighborhood: {} under City: {}", neighborhoodName,
+                        // log.info("Creating new Neighborhood: {} under City: {}", normalizedBarrio,
                         // parentCity.getName());
                         com.sgp.backend.entity.Location neighborhood = com.sgp.backend.entity.Location.builder()
-                                .name(neighborhoodName)
+                                .name(normalizedBarrio)
                                 .type("NEIGHBORHOOD")
                                 .parent(parentCity)
                                 .build();

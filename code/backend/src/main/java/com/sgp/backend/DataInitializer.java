@@ -63,6 +63,24 @@ public class DataInitializer implements CommandLineRunner {
             System.err.println("❌ Error en migración de estados: " + e.getMessage());
         }
 
+        // Normalización idempotente de barrios "otro" (minúsculas) a "Otro" para evitar duplicados en reportes
+        try {
+            List<com.sgp.backend.entity.Location> barrios = locationRepository.findByType("NEIGHBORHOOD");
+            int barriosNormalizados = 0;
+            for (com.sgp.backend.entity.Location b : barrios) {
+                if (b.getName() != null && "otro".equalsIgnoreCase(b.getName().trim()) && !"Otro".equals(b.getName())) {
+                    b.setName("Otro");
+                    locationRepository.save(b);
+                    barriosNormalizados++;
+                }
+            }
+            if (barriosNormalizados > 0) {
+                System.out.println("✅ Barrios 'otro' normalizados a 'Otro': " + barriosNormalizados);
+            }
+        } catch (Exception e) {
+            System.err.println("❌ Error en normalización de barrios 'otro': " + e.getMessage());
+        }
+
         // 1. Seed Users (5 Roles Test Users)
         try {
             System.out.println("⏳ Sembrando usuarios iniciales y limpiando anteriores...");

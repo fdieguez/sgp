@@ -2,10 +2,10 @@ import { test, expect } from '@playwright/test';
 import fs from 'fs';
 
 /**
- * Suite E2E de Playwright para validar el Panel de Auditoría y Control (v1.7.0)
- * y el nuevo Modo Claro accesible (Okabe-Ito) iniciando sesión con rol AUDITOR.
+ * Suite E2E de Playwright para validar el Panel de Auditoría y Control (v1.7.2)
+ * y el Modo Claro accesible (Okabe-Ito) iniciando sesión con rol AUDITOR.
  */
-test.describe('Panel de Auditoría y Control (v1.7.0 - Rol AUDITOR)', () => {
+test.describe('Panel de Auditoría y Control (v1.7.2 - Rol AUDITOR)', () => {
     test.describe.configure({ mode: 'serial' });
 
     const loginAuditor = async (page) => {
@@ -24,23 +24,19 @@ test.describe('Panel de Auditoría y Control (v1.7.0 - Rol AUDITOR)', () => {
         // La pestaña inicial por defecto es Beneficiarios y Localidades
         await expect(page.getByTestId('auditor-tab-historial')).toBeVisible();
 
-        // Validar orden exacto de las 5 pestañas
+        // Validar orden exacto de las 4 pestañas activas (Demandas oculta temporalmente)
         const navButtons = page.locator('[data-testid="auditor-tabs-nav"] button');
-        await expect(navButtons).toHaveCount(5);
+        await expect(navButtons).toHaveCount(4);
         await expect(navButtons.nth(0)).toContainText('Beneficiarios y Localidades');
         await expect(navButtons.nth(1)).toContainText('Equipo y Tiempos');
         await expect(navButtons.nth(2)).toContainText('Subsidios');
-        await expect(navButtons.nth(3)).toContainText('Demandas');
-        await expect(navButtons.nth(4)).toContainText('Proyectos y Acciones');
+        await expect(navButtons.nth(3)).toContainText('Proyectos y Acciones');
+        await expect(page.getByTestId('auditor-nav-resumen')).toHaveCount(0);
 
         // Validar pantalla de Proyectos y Acciones (en desarrollo)
         await page.getByTestId('auditor-nav-proyectos').click();
         await expect(page.getByTestId('auditor-tab-proyectos')).toBeVisible();
         await expect(page.getByTestId('auditor-tab-proyectos')).toContainText('Próximamente');
-
-        // Validar pestaña Demandas (antes Resumen y Listado)
-        await page.getByTestId('auditor-nav-resumen').click();
-        await expect(page.getByTestId('auditor-listado-completo')).toBeVisible({ timeout: 15000 });
     });
 
     test('2. Beneficiarios y Localidades: tarjetas clicables, 4 modales, botón Resumen e impresión', async ({ page }) => {
@@ -142,6 +138,15 @@ test.describe('Panel de Auditoría y Control (v1.7.0 - Rol AUDITOR)', () => {
         await page.getByTestId('periodo-ALL').click();
         await expect(page.getByTestId('informe-titulo-periodo')).toContainText('Histórico', { timeout: 10000 });
 
+        // Verificar que en Subsidios por Barrio no existan filas duplicadas de "otro" / "Otro"
+        const tablaBarrios = page.locator('h4:has-text("Subsidios por Barrio")').locator('..').locator('tbody tr td:first-child');
+        const barriosTexts = (await tablaBarrios.allTextContents()).map(t => t.trim());
+        const otrosMatches = barriosTexts.filter(b => b.toLowerCase() === 'otro');
+        expect(otrosMatches.length, `Se encontraron variantes duplicadas de Otro en barrios: ${JSON.stringify(otrosMatches)}`).toBeLessThanOrEqual(1);
+        if (otrosMatches.length === 1) {
+            expect(otrosMatches[0]).toBe('Otro');
+        }
+
         const downloadPromise = page.waitForEvent('download');
         await page.getByTestId('btn-exportar-informe-excel').click();
         const download = await downloadPromise;
@@ -198,10 +203,6 @@ test.describe('Panel de Auditoría y Control (v1.7.0 - Rol AUDITOR)', () => {
         await page.getByTestId('auditor-nav-informe').click();
         await expect(page.getByTestId('auditor-tab-informe')).toBeVisible({ timeout: 15000 });
         await checkNoOverflow('Subsidios');
-
-        await page.getByTestId('auditor-nav-resumen').click();
-        await expect(page.getByTestId('auditor-listado-mobile-cards')).toBeVisible({ timeout: 15000 });
-        await checkNoOverflow('Demandas');
 
         await page.getByTestId('auditor-nav-proyectos').click();
         await expect(page.getByTestId('auditor-tab-proyectos')).toBeVisible();
