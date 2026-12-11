@@ -593,7 +593,7 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                         person: initialData.person || { name: '', phone: '', dni: '', type: '', subType: '', socialMedia: '' },
                         tema: initialData.tema || '',
                         locationName: resolvedLocationName,
-                        barrio: resolvedBarrio && resolvedBarrio.trim().toLowerCase() === 'otro' ? 'Otro' : resolvedBarrio,
+                        barrio: resolvedBarrio && ['otro', 'no identificado'].includes(resolvedBarrio.trim().toLowerCase()) ? 'No identificado' : resolvedBarrio,
                         direccion: initialData.direccion || '',
                         fechaEvento: formatDateISO(initialData.fechaEvento),
                         responsableId: initialData.responsable?.id || '',
@@ -742,13 +742,13 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                 const parentId = typeof l.parent === 'object' ? l.parent.id : l.parent;
                 return parentId === selectedCity.id;
             })
-            .map(l => ((l.name || '').trim().toLowerCase() === 'otro' ? { ...l, name: 'Otro' } : l))
+            .map(l => (['otro', 'no identificado'].includes((l.name || '').trim().toLowerCase()) ? { ...l, name: 'No identificado' } : l))
         : [];
-    // Evitar duplicar la opción "Otro" si la localidad ya la posee registrada en base de datos
-    const hasOtroNeighborhood = cityNeighborhoods.some(n => (n.name || '').trim().toLowerCase() === 'otro');
+    // Evitar duplicar la opción "No identificado" si la localidad ya la posee registrada en base de datos
+    const hasNoIdentificado = cityNeighborhoods.some(n => (n.name || '').trim().toLowerCase() === 'no identificado');
     const availableNeighborhoods = selectedCity
-        ? (hasOtroNeighborhood ? cityNeighborhoods : [...cityNeighborhoods, { id: 'OTRO', name: 'Otro' }])
-        : [{ id: 'OTRO', name: 'Otro' }];
+        ? (hasNoIdentificado ? cityNeighborhoods : [...cityNeighborhoods, { id: 'NO_IDENTIFICADO', name: 'No identificado' }])
+        : [{ id: 'NO_IDENTIFICADO', name: 'No identificado' }];
 
 
     const handleSubmit = async (e, options = {}) => {
@@ -2277,10 +2277,19 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                                                 if (campo.nombre === 'Lugar - Barrio') {
                                                                     const agendaCityName = (currentData['Lugar - Localidad'] || '').trim().toLowerCase();
                                                                     const selectedAgendaCity = availableCities.find(c => c.name.toLowerCase() === agendaCityName);
-                                                                    const agendaNeighborhoods = selectedAgendaCity ? locations.filter(l => {
-                                                                        const parentId = typeof l.parent === 'object' ? l.parent?.id : l.parent;
-                                                                        return l.type === 'NEIGHBORHOOD' && parentId === selectedAgendaCity.id;
-                                                                    }) : [];
+                                                                    const agendaNeighborhoods = selectedAgendaCity
+                                                                        ? locations
+                                                                            .filter(l => {
+                                                                                const parentId = typeof l.parent === 'object' ? l.parent?.id : l.parent;
+                                                                                return l.type === 'NEIGHBORHOOD' && parentId === selectedAgendaCity.id;
+                                                                            })
+                                                                            .map(l => (['otro', 'no identificado'].includes((l.name || '').trim().toLowerCase()) ? { ...l, name: 'No identificado' } : l))
+                                                                        : [];
+                                                                    const hasAgendaNoIdentificado = agendaNeighborhoods.some(b => (b.name || '').trim().toLowerCase() === 'no identificado');
+                                                                    const rawAgendaBarrio = currentData['Lugar - Barrio'] || '';
+                                                                    const agendaBarrioValue = ['otro', 'no identificado'].includes(rawAgendaBarrio.trim().toLowerCase())
+                                                                        ? 'No identificado'
+                                                                        : rawAgendaBarrio;
 
                                                                     return (
                                                                         <div key={campo.id}>
@@ -2288,7 +2297,7 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                                                                 {campo.nombre} {ac.requerido && <span className="text-red-400">*</span>}
                                                                             </label>
                                                                             <select
-                                                                                value={currentData['Lugar - Barrio'] || ''}
+                                                                                value={agendaBarrioValue}
                                                                                 onChange={e => {
                                                                                     const newAssignments = [...formData.assignments];
                                                                                     newAssignments[index].detalle = { ...currentData, 'Lugar - Barrio': e.target.value };
@@ -2301,7 +2310,9 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                                                                 {agendaNeighborhoods.map(b => (
                                                                                     <option key={b.id} value={b.name}>{b.name}</option>
                                                                                 ))}
-                                                                                <option value="Otro">Otro</option>
+                                                                                {!hasAgendaNoIdentificado && (
+                                                                                    <option value="No identificado">No identificado</option>
+                                                                                )}
                                                                             </select>
                                                                         </div>
                                                                     );

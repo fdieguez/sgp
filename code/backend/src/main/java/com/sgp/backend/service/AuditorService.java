@@ -1063,13 +1063,13 @@ public class AuditorService {
 
     /**
      * Normaliza el nombre de un barrio limpiando espacios redundantes y unificando
-     * cualquier variante de capitalización de "Otro" (por ejemplo, "otro" -> "Otro").
+     * cualquier variante histórica de "Otro" o "No identificado" en "No identificado".
      */
     private String normalizarNombreBarrio(String raw) {
         if (raw == null) return "-";
         String limpio = raw.trim().replaceAll("\\s+", " ");
         if (limpio.isEmpty() || "-".equals(limpio)) return "-";
-        if ("otro".equalsIgnoreCase(limpio)) return "Otro";
+        if ("otro".equalsIgnoreCase(limpio) || "no identificado".equalsIgnoreCase(limpio)) return "No identificado";
         return limpio;
     }
 

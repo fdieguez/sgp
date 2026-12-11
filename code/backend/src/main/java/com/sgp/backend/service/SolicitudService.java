@@ -457,7 +457,8 @@ public class SolicitudService {
         if (solicitud.getLocationName() != null && !solicitud.getLocationName().trim().isEmpty()) {
             final String cityName = solicitud.getLocationName().trim();
             final String rawBarrio = (solicitud.getBarrio() != null && !solicitud.getBarrio().trim().isEmpty()) ? solicitud.getBarrio().trim() : null;
-            final String inputBarrio = (rawBarrio != null && "otro".equalsIgnoreCase(rawBarrio)) ? "Otro" : rawBarrio;
+            final String inputBarrio = (rawBarrio != null && ("otro".equalsIgnoreCase(rawBarrio) || "no identificado".equalsIgnoreCase(rawBarrio)))
+                    ? "No identificado" : rawBarrio;
 
             // Buscar o crear Ciudad
             Location cityLocation = locationRepository.findFirstByNameAndType(cityName, "CITY")
@@ -646,7 +647,8 @@ public class SolicitudService {
             final String cityName = dto.getLocationName().trim();
             final String rawBarrio = (dto.getBarrio() != null && !dto.getBarrio().trim().isEmpty())
                     ? dto.getBarrio().trim() : null;
-            final String inputBarrio = (rawBarrio != null && "otro".equalsIgnoreCase(rawBarrio)) ? "Otro" : rawBarrio;
+            final String inputBarrio = (rawBarrio != null && ("otro".equalsIgnoreCase(rawBarrio) || "no identificado".equalsIgnoreCase(rawBarrio)))
+                    ? "No identificado" : rawBarrio;
 
             Location cityLocation = locationRepository.findFirstByNameAndType(cityName, "CITY")
                     .orElseGet(() -> locationRepository.findFirstByNameAndType(cityName, "LOCALITY")

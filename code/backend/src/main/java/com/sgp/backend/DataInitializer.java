@@ -31,6 +31,8 @@ public class DataInitializer implements CommandLineRunner {
     private final TipoResolucionRepository tipoResolucionRepository;
     private final AtributoResolucionRepository atributoRepository;
     private final com.sgp.backend.repository.ConfigRepository configRepository;
+    private final com.sgp.backend.repository.SolicitudResolutorAssignmentRepository solicitudResolutorAssignmentRepository;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     private final jakarta.persistence.EntityManager entityManager;
 
     @org.springframework.beans.factory.annotation.Value("${sgp.seed.overwrite-users:true}")
@@ -63,22 +65,53 @@ public class DataInitializer implements CommandLineRunner {
             System.err.println("❌ Error en migración de estados: " + e.getMessage());
         }
 
-        // Normalización idempotente de barrios "otro" (minúsculas) a "Otro" para evitar duplicados en reportes
+        // Normalización idempotente de barrios "Otro"/"otro" -> "No identificado" en locations y en JSON de Agenda
         try {
             List<com.sgp.backend.entity.Location> barrios = locationRepository.findByType("NEIGHBORHOOD");
             int barriosNormalizados = 0;
             for (com.sgp.backend.entity.Location b : barrios) {
-                if (b.getName() != null && "otro".equalsIgnoreCase(b.getName().trim()) && !"Otro".equals(b.getName())) {
-                    b.setName("Otro");
-                    locationRepository.save(b);
-                    barriosNormalizados++;
+                if (b.getName() != null) {
+                    String limpio = b.getName().trim();
+                    if (("otro".equalsIgnoreCase(limpio) || "no identificado".equalsIgnoreCase(limpio))
+                            && !"No identificado".equals(b.getName())) {
+                        b.setName("No identificado");
+                        locationRepository.save(b);
+                        barriosNormalizados++;
+                    }
                 }
             }
             if (barriosNormalizados > 0) {
-                System.out.println("✅ Barrios 'otro' normalizados a 'Otro': " + barriosNormalizados);
+                System.out.println("✅ Barrios 'Otro' renombrados a 'No identificado': " + barriosNormalizados);
+            }
+
+            // Actualizar únicamente la clave "Lugar - Barrio" en asignaciones de Agenda (sin tocar otros campos como "Tipo de actividad")
+            int agendasNormalizadas = 0;
+            for (com.sgp.backend.entity.SolicitudResolutorAssignment a : solicitudResolutorAssignmentRepository.findAll()) {
+                String det = a.getDetalle();
+                if (det == null || !det.contains("Lugar - Barrio")) continue;
+                try {
+                    java.util.Map<String, Object> map = objectMapper.readValue(
+                            det, new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {});
+                    Object val = map.get("Lugar - Barrio");
+                    if (val instanceof String sVal) {
+                        String limpio = sVal.trim();
+                        if (("otro".equalsIgnoreCase(limpio) || "no identificado".equalsIgnoreCase(limpio))
+                                && !"No identificado".equals(sVal)) {
+                            map.put("Lugar - Barrio", "No identificado");
+                            a.setDetalle(objectMapper.writeValueAsString(map));
+                            solicitudResolutorAssignmentRepository.save(a);
+                            agendasNormalizadas++;
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // Ignorar registros cuyo detalle no sea JSON válido
+                }
+            }
+            if (agendasNormalizadas > 0) {
+                System.out.println("✅ Agendas con 'Lugar - Barrio' normalizadas a 'No identificado': " + agendasNormalizadas);
             }
         } catch (Exception e) {
-            System.err.println("❌ Error en normalización de barrios 'otro': " + e.getMessage());
+            System.err.println("❌ Error en normalización de barrios a 'No identificado': " + e.getMessage());
         }
 
         // 1. Seed Users (5 Roles Test Users)

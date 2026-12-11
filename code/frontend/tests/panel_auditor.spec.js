@@ -2,10 +2,10 @@ import { test, expect } from '@playwright/test';
 import fs from 'fs';
 
 /**
- * Suite E2E de Playwright para validar el Panel de Auditoría y Control (v1.7.2)
+ * Suite E2E de Playwright para validar el Panel de Auditoría y Control (v1.7.3)
  * y el Modo Claro accesible (Okabe-Ito) iniciando sesión con rol AUDITOR.
  */
-test.describe('Panel de Auditoría y Control (v1.7.2 - Rol AUDITOR)', () => {
+test.describe('Panel de Auditoría y Control (v1.7.3 - Rol AUDITOR)', () => {
     test.describe.configure({ mode: 'serial' });
 
     const loginAuditor = async (page) => {
@@ -138,13 +138,15 @@ test.describe('Panel de Auditoría y Control (v1.7.2 - Rol AUDITOR)', () => {
         await page.getByTestId('periodo-ALL').click();
         await expect(page.getByTestId('informe-titulo-periodo')).toContainText('Histórico', { timeout: 10000 });
 
-        // Verificar que en Subsidios por Barrio no existan filas duplicadas de "otro" / "Otro"
+        // Verificar que en Subsidios por Barrio ya no exista "Otro" y "No identificado" figure una sola vez
         const tablaBarrios = page.locator('h4:has-text("Subsidios por Barrio")').locator('..').locator('tbody tr td:first-child');
         const barriosTexts = (await tablaBarrios.allTextContents()).map(t => t.trim());
         const otrosMatches = barriosTexts.filter(b => b.toLowerCase() === 'otro');
-        expect(otrosMatches.length, `Se encontraron variantes duplicadas de Otro en barrios: ${JSON.stringify(otrosMatches)}`).toBeLessThanOrEqual(1);
-        if (otrosMatches.length === 1) {
-            expect(otrosMatches[0]).toBe('Otro');
+        expect(otrosMatches.length, `Todavía aparece "Otro" en barrios: ${JSON.stringify(otrosMatches)}`).toBe(0);
+        const noIdMatches = barriosTexts.filter(b => b.toLowerCase() === 'no identificado');
+        expect(noIdMatches.length, `Se encontraron duplicados de No identificado: ${JSON.stringify(noIdMatches)}`).toBeLessThanOrEqual(1);
+        if (noIdMatches.length === 1) {
+            expect(noIdMatches[0]).toBe('No identificado');
         }
 
         const downloadPromise = page.waitForEvent('download');

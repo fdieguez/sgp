@@ -229,6 +229,8 @@ public class DashboardService {
                 }
                 if (barrio == null || barrio.trim().isEmpty()) {
                     barrio = "Sin Zona/Barrio";
+                } else if ("otro".equalsIgnoreCase(barrio.trim()) || "no identificado".equalsIgnoreCase(barrio.trim())) {
+                    barrio = "No identificado";
                 }
                 solicitudesPorBarrioSantaFe.put(barrio.trim(), solicitudesPorBarrioSantaFe.getOrDefault(barrio.trim(), 0L) + 1);
             }

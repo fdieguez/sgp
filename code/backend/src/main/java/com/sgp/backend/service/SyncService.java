@@ -395,7 +395,8 @@ public class SyncService {
         }
 
         final String cleanBarrio = neighborhoodName != null ? neighborhoodName.trim() : "";
-        final String normalizedBarrio = "otro".equalsIgnoreCase(cleanBarrio) ? "Otro" : cleanBarrio;
+        final String normalizedBarrio = ("otro".equalsIgnoreCase(cleanBarrio) || "no identificado".equalsIgnoreCase(cleanBarrio))
+                ? "No identificado" : cleanBarrio;
 
         try {
             return locationRepository.findByParent(parentCity).stream()
