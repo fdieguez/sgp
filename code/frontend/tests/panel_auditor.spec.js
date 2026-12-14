@@ -2,10 +2,10 @@ import { test, expect } from '@playwright/test';
 import fs from 'fs';
 
 /**
- * Suite E2E de Playwright para validar el Panel de Auditoría y Control (v1.7.4)
+ * Suite E2E de Playwright para validar el Panel de Auditoría y Control (v1.7.5)
  * y el Modo Claro accesible (Okabe-Ito) iniciando sesión con rol AUDITOR.
  */
-test.describe('Panel de Auditoría y Control (v1.7.4 - Rol AUDITOR)', () => {
+test.describe('Panel de Auditoría y Control (v1.7.5 - Rol AUDITOR)', () => {
     test.describe.configure({ mode: 'serial' });
 
     const loginAuditor = async (page) => {
@@ -68,11 +68,15 @@ test.describe('Panel de Auditoría y Control (v1.7.4 - Rol AUDITOR)', () => {
             await expect(modal).toHaveCount(0);
         }
 
-        // Probar modal Resumen global con botón Imprimir resumen
+        // Probar modal Resumen global con síntesis ejecutiva narrativa y botón Imprimir resumen
         await page.getByTestId('btn-resumen-historial').click();
         const resumenModal = page.getByTestId('modal-resumen-global');
         await expect(resumenModal).toBeVisible();
         await expect(resumenModal).toContainText('Resumen del Beneficiario');
+        const sintesisBen = resumenModal.getByTestId('resumen-narrativo-ejecutivo');
+        await expect(sintesisBen).toBeVisible();
+        await expect(sintesisBen).toContainText('Síntesis ejecutiva');
+        expect((await sintesisBen.textContent()).trim().length).toBeGreaterThan(40);
         await expect(page.getByTestId('btn-imprimir-resumen')).toBeVisible();
         await resumenModal.locator('button[aria-label="Cerrar resumen"]').click();
 
@@ -103,10 +107,13 @@ test.describe('Panel de Auditoría y Control (v1.7.4 - Rol AUDITOR)', () => {
         }
         await modalVisitas.locator('button[aria-label="Cerrar modal"]').click();
 
-        // Validar también line-clamp-2 en el Resumen global
+        // Validar también síntesis ejecutiva y line-clamp-2 en el Resumen global de Localidad
         await page.getByTestId('detalle-localidad-auditor').getByTestId('btn-resumen-historial').click();
         const resLocModal = page.getByTestId('modal-resumen-global');
         await expect(resLocModal).toBeVisible();
+        const sintesisLoc = resLocModal.getByTestId('resumen-narrativo-ejecutivo');
+        await expect(sintesisLoc).toBeVisible();
+        await expect(sintesisLoc).toContainText('Santa Fe');
         await expect(resLocModal.getByTestId('detalle-truncado-texto').first()).toHaveClass(/line-clamp-2/);
         await resLocModal.locator('button[aria-label="Cerrar resumen"]').click();
     });

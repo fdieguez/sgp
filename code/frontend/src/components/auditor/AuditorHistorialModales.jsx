@@ -13,7 +13,8 @@ import {
     XCircle,
     ArrowUpDown,
     Printer,
-    Users
+    Users,
+    FileText
 } from 'lucide-react';
 
 const MESES_ES = [
@@ -659,6 +660,141 @@ export function CategoriaDetalleModal({
 }
 
 /**
+ * Une una lista de frases cortas en español natural usando comas y "y" antes del último ítem.
+ */
+const unirListaNatural = (partes) => {
+    if (!partes || partes.length === 0) return '';
+    if (partes.length === 1) return partes[0];
+    if (partes.length === 2) return `${partes[0]} y ${partes[1]}`;
+    return `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
+};
+
+/**
+ * Formatea una fecha ISO como "mes de año" en minúscula (ej. "agosto de 2026").
+ */
+const formatMesAnioNarrativo = (iso) => {
+    const p = parseIsoDateParts(iso);
+    if (!p) return '';
+    return `${MESES_ES[p.month - 1].toLowerCase()} de ${p.year}`;
+};
+
+/**
+ * Formatea una fecha ISO como "DD/MM/YYYY" para lectura rápida.
+ */
+const formatFechaCorta = (iso) => {
+    const p = parseIsoDateParts(iso);
+    if (!p) return '';
+    return `${String(p.day).padStart(2, '0')}/${String(p.month).padStart(2, '0')}/${p.year}`;
+};
+
+/**
+ * Construye un párrafo ejecutivo ágil (2 a 4 renglones) resumiendo la historia
+ * de gestiones de un beneficiario (persona o institución) o de una localidad en el período activo.
+ * Generación 100% determinística a partir de los datos reales sin llamadas externas.
+ */
+const construirResumenNarrativo = ({ grupos, entidadNombre, esLocalidad, entidadMeta, periodo }) => {
+    const solicitudes = Array.isArray(entidadMeta?.solicitudes) ? entidadMeta.solicitudes : [];
+    const total = solicitudes.length;
+    const periodoTxt = etiquetaPeriodo(periodo).toLowerCase();
+
+    // Determinar primera fecha de ingreso y último movimiento registrado
+    let primeraFecha = null;
+    let ultimaFecha = null;
+    let enCursoUnicas = 0;
+    let rechazadasUnicas = 0;
+
+    for (const s of solicitudes) {
+        if (s.entryDate && (!primeraFecha || s.entryDate < primeraFecha)) {
+            primeraFecha = s.entryDate;
+        }
+        const mov = s.grantDate || s.resolutionDate || s.fechaEvento || s.entryDate;
+        if (mov && (!ultimaFecha || mov > ultimaFecha)) {
+            ultimaFecha = mov;
+        }
+        if (s.esEnCurso) enCursoUnicas++;
+        else if (s.esRechazada) rechazadasUnicas++;
+    }
+
+    // Oración 1: Identidad y alcance temporal
+    let oracion1 = '';
+    if (esLocalidad) {
+        const uniq = entidadMeta?.beneficiariosUnicos ?? 0;
+        if (total === 0) {
+            return `${entidadNombre} no registra gestiones en el período seleccionado (${periodoTxt}).`;
+        }
+        oracion1 = `${entidadNombre} acumula ${total} ${total === 1 ? 'gestión' : 'gestiones'} de ${uniq} ${uniq === 1 ? 'beneficiario único' : 'beneficiarios únicos'}${primeraFecha ? ` desde ${formatMesAnioNarrativo(primeraFecha)}` : ''} (${periodoTxt}).`;
+    } else {
+        const tipo = (entidadMeta?.type || '').trim();
+        const subTipo = (entidadMeta?.subType || '').trim();
+        const loc = (entidadMeta?.locationName || '').trim();
+        let perfil = 'Beneficiario';
+        if (tipo === 'Institucional') {
+            perfil = subTipo ? `Institución (${subTipo})` : 'Institución';
+        } else if (tipo === 'Personal') {
+            perfil = subTipo ? `Beneficiario personal (${subTipo})` : 'Beneficiario personal';
+        }
+        const locTxt = loc && loc !== 'Sin Localidad' ? ` de ${loc}` : '';
+        if (total === 0) {
+            return `${perfil}${locTxt} sin gestiones registradas en el período seleccionado (${periodoTxt}).`;
+        }
+        oracion1 = `${perfil}${locTxt} con ${total} ${total === 1 ? 'gestión registrada' : 'gestiones registradas'}${primeraFecha ? ` desde ${formatMesAnioNarrativo(primeraFecha)}` : ''} (${periodoTxt}).`;
+    }
+
+    // Oración 2: Hitos concretados (aprobados / otorgados) por categoría
+    const subAprob = grupos?.subsidios?.aprobadas || [];
+    const subMonto = grupos?.subsidios?.montoOtorgado || 0;
+    const visAprob = (grupos?.visitas?.aprobadas || []).length;
+    const decAprob = (grupos?.declaraciones?.aprobadas || []).length;
+    const otrAprob = (grupos?.otras?.aprobadas || []).length;
+
+    const hitos = [];
+    if (subAprob.length > 0) {
+        const enEspecie = subAprob.filter((s) => normalizarBadgeSubsidio(s).toLowerCase().includes('especie')).length;
+        const enDinero = subAprob.length - enEspecie;
+        let modalidadTxt = '';
+        if (enDinero > 0 && enEspecie > 0) {
+            modalidadTxt = ` (${enDinero} en dinero y ${enEspecie} en especie)`;
+        } else if (enEspecie > 0) {
+            modalidadTxt = ' (en especie)';
+        } else if (enDinero > 0) {
+            modalidadTxt = ' (en dinero)';
+        }
+        hitos.push(
+            `${subAprob.length} ${subAprob.length === 1 ? 'subsidio otorgado' : 'subsidios otorgados'}${subMonto > 0 ? ` por ${formatCurrencyARS(subMonto)}` : ''}${modalidadTxt}`
+        );
+    }
+    if (visAprob > 0) {
+        hitos.push(`${visAprob} ${visAprob === 1 ? 'visita/reunión realizada' : 'visitas/reuniones realizadas'}`);
+    }
+    if (decAprob > 0) {
+        hitos.push(`${decAprob} ${decAprob === 1 ? 'declaración de interés entregada' : 'declaraciones de interés entregadas'}`);
+    }
+    if (otrAprob > 0) {
+        hitos.push(`${otrAprob} ${otrAprob === 1 ? 'otra gestión resuelta' : 'otras gestiones resueltas'}`);
+    }
+
+    const oracion2 = hitos.length > 0 ? `Cuenta con ${unirListaNatural(hitos)}.` : '';
+
+    // Oración 3: Situación actual (gestiones en curso / rechazadas) y última actividad
+    const ultTxt = ultimaFecha ? `último movimiento: ${formatFechaCorta(ultimaFecha)}` : '';
+    let oracion3 = '';
+    if (enCursoUnicas > 0) {
+        const rechTxt = rechazadasUnicas > 0
+            ? ` y ${rechazadasUnicas} ${rechazadasUnicas === 1 ? 'rechazada' : 'rechazadas'}`
+            : '';
+        oracion3 = `Actualmente mantiene ${enCursoUnicas} ${enCursoUnicas === 1 ? 'gestión en curso' : 'gestiones en curso'}${rechTxt}${ultTxt ? ` (${ultTxt})` : ''}.`;
+    } else if (rechazadasUnicas > 0 && hitos.length === 0) {
+        oracion3 = `Registra ${rechazadasUnicas} ${rechazadasUnicas === 1 ? 'solicitud rechazada' : 'solicitudes rechazadas'} y sin gestiones en curso${ultTxt ? ` (${ultTxt})` : ''}.`;
+    } else if (rechazadasUnicas > 0) {
+        oracion3 = `No tiene gestiones pendientes en curso (${rechazadasUnicas} ${rechazadasUnicas === 1 ? 'rechazada' : 'rechazadas'}${ultTxt ? `; ${ultTxt}` : ''}).`;
+    } else {
+        oracion3 = `No tiene gestiones pendientes en curso${ultTxt ? ` (${ultTxt})` : ''}.`;
+    }
+
+    return [oracion1, oracion2, oracion3].filter(Boolean).join(' ');
+};
+
+/**
  * Modal de Resumen Global imprimible (Captura 7) para Beneficiario o Localidad.
  * Oculta automáticamente las categorías sin registros y prioriza Aprobados / Otorgados
  * con visualización clara de las gestiones En curso.
@@ -668,6 +804,7 @@ export function ResumenGlobalModal({
     grupos,
     entidadNombre,
     esLocalidad = false,
+    entidadMeta = null,
     periodo,
     periodoOptions = [],
     onChangePeriodo,
@@ -687,6 +824,13 @@ export function ResumenGlobalModal({
     if (!isOpen || !grupos) return null;
 
     const esMultiAnio = periodo === 'ALL' || periodo === 'LAST_5Y';
+    const resumenNarrativo = construirResumenNarrativo({
+        grupos,
+        entidadNombre,
+        esLocalidad,
+        entidadMeta,
+        periodo
+    });
 
     // Arma filas combinando Aprobadas + En curso (sin mezclar rechazadas) ordenadas por fecha desc
     const prepararFilas = (catKey) => {
@@ -822,6 +966,22 @@ export function ResumenGlobalModal({
 
                 {/* Secciones por categoría */}
                 <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+                    {/* Síntesis ejecutiva ágil (3-4 renglones, sin IA, imprimible en A4) */}
+                    {resumenNarrativo && (
+                        <div
+                            data-testid="resumen-narrativo-ejecutivo"
+                            className="rounded-2xl border border-indigo-500/30 border-l-4 border-l-indigo-500 bg-indigo-950/20 px-4 py-3 break-inside-avoid"
+                        >
+                            <div className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5 mb-1">
+                                <FileText className="h-3.5 w-3.5 shrink-0" />
+                                Síntesis ejecutiva
+                            </div>
+                            <p className="text-xs sm:text-sm text-gray-200 leading-relaxed">
+                                {resumenNarrativo}
+                            </p>
+                        </div>
+                    )}
+
                     {secciones.length === 0 ? (
                         <div className="p-10 text-center text-sm text-gray-400 bg-gray-950/40 rounded-2xl border border-gray-800">
                             No se registran gestiones activas ni aprobadas en el período seleccionado ({etiquetaPeriodo(periodo)}).

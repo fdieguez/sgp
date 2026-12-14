@@ -691,6 +691,18 @@ export default function AuditorHistorialTab({
                 grupos={gruposActivos}
                 entidadNombre={nombreEntidadActiva}
                 esLocalidad={modo === 'localidad'}
+                entidadMeta={modo === 'localidad'
+                    ? {
+                        beneficiariosUnicos: beneficiariosUnicosLocalidad,
+                        barrioFiltro: detalleLocalidad?.localidad?.barrioFiltro || '',
+                        solicitudes: solicitudesLocalidadFiltradas
+                    }
+                    : {
+                        type: detalleBeneficiario?.beneficiario?.type || '',
+                        subType: detalleBeneficiario?.beneficiario?.subType || '',
+                        locationName: detalleBeneficiario?.beneficiario?.locationName || '',
+                        solicitudes: solicitudesBeneficiarioFiltradas
+                    }}
                 periodo={periodo}
                 periodoOptions={periodoOptions}
                 onChangePeriodo={setPeriodo}
