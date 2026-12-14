@@ -1000,6 +1000,21 @@ public class AuditorService {
         return "Institucional en dinero";
     }
 
+    /**
+     * Determina si un subsidio corresponde a la modalidad "en especie"
+     * (por asignación de resolución, tipo principal o atributo "Tipo de pedido").
+     */
+    private boolean esSubsidioEnEspecie(Solicitud s) {
+        if (s.getResolutorAssignments() != null) {
+            boolean hasEspecie = s.getResolutorAssignments().stream()
+                    .anyMatch(a -> a.getTipoResolucion() != null && a.getTipoResolucion().toUpperCase().contains("ESPECIE"));
+            if (hasEspecie) return true;
+        }
+        if (s.getType() != null && s.getType().toUpperCase().contains("ESPECIE")) return true;
+        String tipoSub = resolveTipoSubsidio(s);
+        return tipoSub != null && tipoSub.toLowerCase(Locale.ROOT).contains("especie");
+    }
+
     private String resolveProveedor(Solicitud s) {
         if (s.getResolutorAssignments() != null) {
             for (SolicitudResolutorAssignment a : s.getResolutorAssignments()) {
@@ -1015,7 +1030,8 @@ public class AuditorService {
         if (s.getPorDonde() != null && !s.getPorDonde().isBlank()) {
             return s.getPorDonde().trim();
         }
-        return "Sin especificar";
+        // Diferenciar subsidios en especie de subsidios en dinero sin canal informado para evitar ambigüedad
+        return esSubsidioEnEspecie(s) ? "Subsidio en especie" : "Subsidio en dinero (sin especificar)";
     }
 
     private Map<String, Object> parseJsonDetalle(String detalle) {

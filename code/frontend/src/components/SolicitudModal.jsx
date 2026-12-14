@@ -112,6 +112,8 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
     );
     // Punto 6: La carga inicial solo puede cambiarla el Operador/Admin, o el Responsable si él mismo la cargó
     const canEditInitialData = isNewSolicitud || isOperadorOrAdmin || isCreator;
+    // El canal/proveedor "¿Por dónde?" puede editarlo el Resolutor de Subsidios, Operador o Administrador
+    const canEditPorDonde = !isReadOnly && (isOperadorOrAdmin || isResolutorSubsidio);
 
     const handleTomar = async () => {
         if (!formData.id) return;
@@ -1014,6 +1016,7 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                     amount: formData.amount ? Number(formData.amount) : null,
                     grantDate: formData.grantDate || null,
                     subsidioType: formData.subsidioType || null,
+                    porDonde: (formData.porDonde || '').trim(),
                     assignments
                 };
                 await api.put(`/api/solicitudes/${formData.id}`, updatePayload);
@@ -1104,6 +1107,7 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                             amount: formData.amount ? Number(formData.amount) : null,
                             grantDate: formData.grantDate || null,
                             subsidioType: formData.subsidioType || null,
+                            porDonde: (formData.porDonde || '').trim(),
                             assignments: updatedAssignments
                         };
                         await api.put(`/api/solicitudes/${newId}`, syncPayload);
@@ -1935,8 +1939,48 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                     <option value="Otros">Otros</option>
                                 </select>
                             </div>
+                            <div className="sm:col-span-2">
+                                <label className="block text-sm font-medium text-emerald-400 mb-1 flex items-center gap-1">
+                                    <Clipboard className="h-3 w-3" /> ¿Por dónde? <span className="text-xs text-gray-400 font-normal">(Canal / Proveedor — editable por Resolutor de Subsidios)</span>
+                                </label>
+                                <input
+                                    type="text"
+                                    list="por-donde-sugerencias"
+                                    data-testid="solicitud-por-donde-input"
+                                    disabled={!canEditPorDonde}
+                                    placeholder={canEditPorDonde ? "Ej: DIPUTADOS PERS, CHEQUE INSTITUCIONAL, CHEQUE PERSONAL..." : "Sin especificar"}
+                                    className="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-60"
+                                    value={formData.porDonde || ''}
+                                    onChange={(e) => setFormData({ ...formData, porDonde: e.target.value })}
+                                />
+                            </div>
                         </div>
                     )}
+
+                    {/* Campo ¿Por dónde? visible también cuando el pedido tiene asignación de Subsidio (ej. tipo PEDIDO o AGENDA) */}
+                    {!(formData.type?.toUpperCase().includes('SUBSIDIO')) && (isSubsidio || Boolean(formData.porDonde)) && (
+                        <div className="p-4 bg-emerald-900/20 rounded-xl border border-emerald-800/50">
+                            <label className="block text-sm font-medium text-emerald-400 mb-1 flex items-center gap-1">
+                                <Clipboard className="h-3 w-3" /> ¿Por dónde? <span className="text-xs text-gray-400 font-normal">(Canal / Proveedor — editable por Resolutor de Subsidios)</span>
+                            </label>
+                            <input
+                                type="text"
+                                list="por-donde-sugerencias"
+                                data-testid="solicitud-por-donde-input"
+                                disabled={!canEditPorDonde}
+                                placeholder={canEditPorDonde ? "Ej: DIPUTADOS PERS, CHEQUE INSTITUCIONAL, CHEQUE PERSONAL..." : "Sin especificar"}
+                                className="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white outline-none focus:ring-2 focus:ring-emerald-500 disabled:opacity-60"
+                                value={formData.porDonde || ''}
+                                onChange={(e) => setFormData({ ...formData, porDonde: e.target.value })}
+                            />
+                        </div>
+                    )}
+
+                    <datalist id="por-donde-sugerencias">
+                        <option value="DIPUTADOS PERS" />
+                        <option value="CHEQUE INSTITUCIONAL" />
+                        <option value="CHEQUE PERSONAL" />
+                    </datalist>
 
                     {user?.role !== 'OPERADOR' && user?.role !== 'DISTRIBUIDOR' && myApprovedAssignment && (
                         <div className="bg-emerald-900/40 p-4 rounded-xl border border-emerald-700/50 flex flex-col gap-1">

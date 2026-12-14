@@ -2,10 +2,10 @@ import { test, expect } from '@playwright/test';
 import fs from 'fs';
 
 /**
- * Suite E2E de Playwright para validar el Panel de Auditoría y Control (v1.7.3)
+ * Suite E2E de Playwright para validar el Panel de Auditoría y Control (v1.7.4)
  * y el Modo Claro accesible (Okabe-Ito) iniciando sesión con rol AUDITOR.
  */
-test.describe('Panel de Auditoría y Control (v1.7.3 - Rol AUDITOR)', () => {
+test.describe('Panel de Auditoría y Control (v1.7.4 - Rol AUDITOR)', () => {
     test.describe.configure({ mode: 'serial' });
 
     const loginAuditor = async (page) => {
@@ -137,6 +137,11 @@ test.describe('Panel de Auditoría y Control (v1.7.3 - Rol AUDITOR)', () => {
 
         await page.getByTestId('periodo-ALL').click();
         await expect(page.getByTestId('informe-titulo-periodo')).toContainText('Histórico', { timeout: 10000 });
+
+        // Verificar que en Por Proveedor / Canal no exista el ambiguo "Sin especificar"
+        const tablaProv = page.locator('h4:has-text("Por Proveedor / Canal")').locator('..').locator('tbody tr td:first-child');
+        const provTexts = (await tablaProv.allTextContents()).map(t => t.trim());
+        expect(provTexts.includes('Sin especificar'), `Todavía aparece el genérico "Sin especificar": ${JSON.stringify(provTexts)}`).toBe(false);
 
         // Verificar que en Subsidios por Barrio ya no exista "Otro" y "No identificado" figure una sola vez
         const tablaBarrios = page.locator('h4:has-text("Subsidios por Barrio")').locator('..').locator('tbody tr td:first-child');

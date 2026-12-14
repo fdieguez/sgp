@@ -715,6 +715,13 @@ public class SolicitudService {
             if (dto.getSubsidioType() != null) existing.setSubsidioType(dto.getSubsidioType());
         }
 
+        // Canal / Proveedor "¿Por dónde?" editable por Resolutor de Subsidios, Operador o Administrador
+        boolean canEditPorDonde = isOperadorOrAdmin || isResolutorSubsidio;
+        if (canEditPorDonde && dto.getPorDonde() != null) {
+            String limpio = dto.getPorDonde().trim();
+            existing.setPorDonde(limpio.isEmpty() ? null : limpio);
+        }
+
         // 5. Flujo de sugerencia de resolución
         String newSuggestedType = dto.getSuggestedResolutionType();
         if (newSuggestedType != null && !newSuggestedType.trim().isEmpty()
