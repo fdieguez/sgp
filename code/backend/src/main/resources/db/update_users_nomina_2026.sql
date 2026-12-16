@@ -99,9 +99,9 @@ INSERT INTO users (email, password, role, first_name, last_name, birth_date, pho
 VALUES ('caraffamaxi@gmail.com', '$2a$10$L2y7H1rUe0K8F.Zk2M7dOuFp6q7vN9tB1d7kP1nK3Qy3Bq.w8y36p', 'RESPONSABLE,DISTRIBUIDOR', 'Maxi', 'Caraffa', '1990-01-01', '3425129767', NULL, '33568046', 1)
 ON DUPLICATE KEY UPDATE role = VALUES(role), first_name = VALUES(first_name), last_name = VALUES(last_name), phone = VALUES(phone), zone = VALUES(zone), dni = VALUES(dni), activo = 1;
 
--- 18. Matías Ippólito (RESPONSABLE,DISTRIBUIDOR - Zona Norte)
+-- 18. Matías Ippólito (RESPONSABLE,DISTRIBUIDOR,RESOLUTOR - Zona Norte)
 INSERT INTO users (email, password, role, first_name, last_name, birth_date, phone, zone, dni, activo)
-VALUES ('matias.ippolito@gmail.com', '$2a$10$M2z8H1rUe0K8F.Zk2M7dOuFp6q7vN9tB1d7kP1nK3Qy3Bq.w8y37q', 'RESPONSABLE,DISTRIBUIDOR', 'Matías', 'Ippólito', '1990-01-01', '3426148609', 'NORTE', '28925931', 1)
+VALUES ('matias.ippolito@gmail.com', '$2a$10$RiYF6Ob0bQo1OM0lFA/E0.v6dFELgeNu1D7rfcbn..HyWrTdYN3Pa', 'RESPONSABLE,DISTRIBUIDOR,RESOLUTOR', 'Matías', 'Ippólito', '1990-01-01', '3426148609', 'NORTE', '28925931', 1)
 ON DUPLICATE KEY UPDATE role = VALUES(role), first_name = VALUES(first_name), last_name = VALUES(last_name), phone = VALUES(phone), zone = VALUES(zone), dni = VALUES(dni), activo = 1;
 
 -- 19. Juan Bonadeo (RESPONSABLE - Zona Noroeste)
