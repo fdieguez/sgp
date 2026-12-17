@@ -61,14 +61,14 @@ public class GoogleCalendarService {
     /**
      * Crea un evento en el Google Calendar especificado con los datos customizados desde el frontend.
      */
-    public void createEvent(String calendarId, String title, String description, String location, String dateStr, String timeStr, Long agendaId) throws Exception {
-        createEvent(calendarId, title, description, location, dateStr, timeStr, agendaId, null);
+    public String createEvent(String calendarId, String title, String description, String location, String dateStr, String timeStr, Long agendaId) throws Exception {
+        return createEvent(calendarId, title, description, location, dateStr, timeStr, agendaId, null);
     }
 
     /**
      * Crea un evento en el Google Calendar especificado con los datos customizados e invitados seleccionados (CDU-15).
      */
-    public void createEvent(String calendarId, String title, String description, String location, String dateStr, String timeStr, Long agendaId, List<String> attendeeEmails) throws Exception {
+    public String createEvent(String calendarId, String title, String description, String location, String dateStr, String timeStr, Long agendaId, List<String> attendeeEmails) throws Exception {
         System.out.println("📅 Iniciando creación de evento en Google Calendar para la Agenda #" + agendaId);
         Calendar calendarService = getCalendarService();
 
@@ -129,6 +129,7 @@ public class GoogleCalendarService {
                     solicitudRepository.save(solicitud);
                 }
             }
+            return googleEventId;
         } catch (com.google.api.client.googleapis.json.GoogleJsonResponseException e) {
             System.err.println("❌ Error de la API de Google al crear evento para la Agenda #" + agendaId + ": " + e.getMessage());
             if (e.getStatusCode() == 404) {

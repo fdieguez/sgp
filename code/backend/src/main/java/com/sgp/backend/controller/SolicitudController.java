@@ -148,6 +148,28 @@ public class SolicitudController {
         return ResponseEntity.ok().build();
     }
 
+    /**
+     * Crea un evento en Google Calendar para una solicitud de AGENDA ya aprobada
+     * que todavía no posee un evento creado.
+     */
+    @PostMapping("/{id}/calendar-event")
+    public ResponseEntity<?> crearEventoCalendar(
+            @PathVariable Long id,
+            @RequestBody java.util.Map<String, Object> body) {
+        org.springframework.security.core.Authentication auth =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        try {
+            String googleEventId = solicitudService.crearEventoCalendarPostAprobacion(id, auth.getName(), body);
+            return ResponseEntity.ok(java.util.Map.of("googleEventId", googleEventId != null ? googleEventId : ""));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(403).body(java.util.Map.of("message", e.getMessage()));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(java.util.Map.of("message", e.getMessage()));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(java.util.Map.of("message", e.getMessage() != null ? e.getMessage() : "Error al crear evento en Google Calendar."));
+        }
+    }
+
     @PostMapping("/{id}/tomar")
     public ResponseEntity<Solicitud> tomarSolicitud(@PathVariable Long id) {
         return ResponseEntity.ok(solicitudService.tomarSolicitud(id));

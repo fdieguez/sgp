@@ -2,10 +2,10 @@ import { test, expect } from '@playwright/test';
 import fs from 'fs';
 
 /**
- * Suite E2E de Playwright para validar el Panel de Auditoría y Control (v1.7.5)
+ * Suite E2E de Playwright para validar el Panel de Auditoría y Control (v1.7.6)
  * y el Modo Claro accesible (Okabe-Ito) iniciando sesión con rol AUDITOR.
  */
-test.describe('Panel de Auditoría y Control (v1.7.5 - Rol AUDITOR)', () => {
+test.describe('Panel de Auditoría y Control (v1.7.6 - Rol AUDITOR)', () => {
     test.describe.configure({ mode: 'serial' });
 
     const loginAuditor = async (page) => {

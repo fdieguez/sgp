@@ -1197,69 +1197,10 @@ public class SolicitudService {
         
         Solicitud saved = solicitudRepository.save(solicitud);
 
-        // Disparar integraciones asíncronas externas tras aprobación exitosa.
+        // Disparar integraciones externas tras aprobación exitosa.
         if ("AGENDA".equalsIgnoreCase(assignment.getTipoResolucion())) {
             if (calendarData != null && "true".equalsIgnoreCase(String.valueOf(calendarData.get("createEvent")))) {
-                String calendarId = calendarData.get("calendarId") != null ? calendarData.get("calendarId").toString() : null;
-                if (calendarId == null || calendarId.trim().isEmpty()) {
-                    if (saved.getSheetsConfig() != null && saved.getSheetsConfig().getCalendarId() != null && !saved.getSheetsConfig().getCalendarId().trim().isEmpty()) {
-                        calendarId = saved.getSheetsConfig().getCalendarId();
-                    }
-                }
-                if (calendarId == null || calendarId.trim().isEmpty()) {
-                    // Buscar la configuración de Agenda en la base de datos de manera proactiva (comentarios en ESPAÑOL)
-                    java.util.List<com.sgp.backend.entity.SheetsConfig> configs = sheetsConfigRepository.findAll();
-                    for (com.sgp.backend.entity.SheetsConfig config : configs) {
-                        if (config.getCalendarId() != null && !config.getCalendarId().trim().isEmpty()) {
-                            com.sgp.backend.entity.Project project = projectRepository.findBySheetsConfig(config).orElse(null);
-                            String projectName = (project != null) ? project.getName() : config.getSheetName();
-                            if (projectName != null && projectName.toUpperCase().contains("AGENDA")) {
-                                calendarId = config.getCalendarId();
-                                break;
-                            }
-                        }
-                    }
-                    // Respaldo secundario: cualquier configuración que tenga un calendarId no vacío
-                    if (calendarId == null || calendarId.trim().isEmpty()) {
-                        for (com.sgp.backend.entity.SheetsConfig config : configs) {
-                            if (config.getCalendarId() != null && !config.getCalendarId().trim().isEmpty()) {
-                                calendarId = config.getCalendarId();
-                                break;
-                            }
-                        }
-                    }
-                }
-                if (calendarId == null || calendarId.trim().isEmpty()) {
-                    calendarId = emailResolutor; // Respaldo definitivo al correo electrónico del resolutor si no hay configuración
-                }
-                String title = calendarData.get("title") != null ? calendarData.get("title").toString() : "";
-                String description = calendarData.get("description") != null ? calendarData.get("description").toString() : "";
-                String location = calendarData.get("location") != null ? calendarData.get("location").toString() : "";
-                String date = calendarData.get("date") != null ? calendarData.get("date").toString() : "";
-                String time = calendarData.get("time") != null ? calendarData.get("time").toString() : "";
-
-                // Extraer lista de invitados seleccionados (CDU-15)
-                java.util.List<String> guestEmails = new java.util.ArrayList<>();
-                Object guestObj = calendarData.get("guestEmails");
-                if (guestObj instanceof java.util.List<?> list) {
-                    for (Object item : list) {
-                        if (item != null) {
-                            guestEmails.add(item.toString());
-                        }
-                    }
-                } else if (guestObj instanceof String str && !str.trim().isEmpty()) {
-                    for (String part : str.split(",")) {
-                        if (!part.trim().isEmpty()) {
-                            guestEmails.add(part.trim());
-                        }
-                    }
-                }
-                
-                try {
-                    googleCalendarService.createEvent(calendarId, title, description, location, date, time, saved.getId(), guestEmails);
-                } catch (Exception e) {
-                    throw new RuntimeException(e.getMessage(), e);
-                }
+                crearEventoGoogleCalendarInterno(saved, emailResolutor, calendarData);
             }
         }
 
@@ -1496,6 +1437,151 @@ public class SolicitudService {
 
         updateSolicitudStatus(solicitud);
         solicitudRepository.save(solicitud);
+    }
+
+    /**
+     * Crea un evento en Google Calendar para una solicitud de AGENDA cuya resolución ya fue
+     * aprobada previamente pero todavía no cuenta con un evento creado (googleEventId vacío).
+     */
+    @org.springframework.transaction.annotation.Transactional
+    public String crearEventoCalendarPostAprobacion(Long solicitudId, String emailUsuario, java.util.Map<String, Object> calendarData) {
+        Solicitud solicitud = solicitudRepository.findById(solicitudId)
+                .orElseThrow(() -> new IllegalArgumentException("Solicitud no encontrada: " + solicitudId));
+
+        User usuario = userRepository.findByEmail(emailUsuario)
+                .orElseThrow(() -> new SecurityException("Usuario no encontrado."));
+
+        // Verificar que la solicitud posea una asignación de AGENDA aprobada (o sea AGENDA completada)
+        SolicitudResolutorAssignment agendaAprobada = solicitud.getResolutorAssignments() != null
+                ? solicitud.getResolutorAssignments().stream()
+                    .filter(a -> "AGENDA".equalsIgnoreCase(a.getTipoResolucion()) && Boolean.TRUE.equals(a.getApproved()))
+                    .findFirst()
+                    .orElse(null)
+                : null;
+
+        boolean esAgendaCompletada = agendaAprobada != null
+                || ("AGENDA".equalsIgnoreCase(solicitud.getType()) && "completadas".equalsIgnoreCase(solicitud.getStatus()));
+        if (!esAgendaCompletada) {
+            throw new IllegalStateException("Solo se puede crear un evento de Google Calendar en solicitudes de AGENDA ya aprobadas.");
+        }
+
+        // Verificar permisos: Administrador o Resolutor con competencia AGENDA (o resolutor de la asignación)
+        String activeRole = SecurityUtils.getActiveRole(usuario);
+        boolean isAdmin = "ADMINISTRADOR".equalsIgnoreCase(activeRole) || "ADMIN".equalsIgnoreCase(activeRole);
+        boolean isResolutorAgenda = "RESOLUTOR".equalsIgnoreCase(activeRole) && (
+                (usuario.getTiposResolucion() != null && usuario.getTiposResolucion().stream()
+                        .anyMatch(tr -> tr.getTipo() != null && tr.getTipo().toUpperCase().contains("AGENDA")))
+                || (agendaAprobada != null && agendaAprobada.getResolutor() != null
+                        && usuario.getId().equals(agendaAprobada.getResolutor().getId()))
+        );
+        if (!isAdmin && !isResolutorAgenda) {
+            throw new SecurityException("Solo un Resolutor de Agenda o Administrador puede crear el evento en Google Calendar.");
+        }
+
+        // Evitar creación de eventos duplicados
+        if (solicitud.getGoogleEventId() != null && !solicitud.getGoogleEventId().trim().isEmpty()) {
+            throw new IllegalStateException("Esta solicitud ya tiene un evento creado en Google Calendar.");
+        }
+
+        String title = calendarData != null && calendarData.get("title") != null ? calendarData.get("title").toString().trim() : "";
+        String date = calendarData != null && calendarData.get("date") != null ? calendarData.get("date").toString().trim() : "";
+        String time = calendarData != null && calendarData.get("time") != null ? calendarData.get("time").toString().trim() : "";
+        String location = calendarData != null && calendarData.get("location") != null ? calendarData.get("location").toString().trim() : "";
+
+        if (title.isEmpty()) {
+            throw new IllegalArgumentException("El título del evento en Google Calendar es obligatorio.");
+        }
+        if (date.isEmpty()) {
+            throw new IllegalArgumentException("La fecha del evento en Google Calendar es obligatoria.");
+        }
+        if (location.isEmpty()) {
+            throw new IllegalArgumentException("La ubicación del evento en Google Calendar es obligatoria.");
+        }
+
+        String googleEventId = crearEventoGoogleCalendarInterno(solicitud, emailUsuario, calendarData);
+        if (googleEventId != null && !googleEventId.trim().isEmpty()) {
+            solicitud.setGoogleEventId(googleEventId.trim());
+        }
+
+        String eventInfo = "(📅 Evento agendado para el día: " + date
+                + (!time.isEmpty() ? " a las " + time + " hs" : "") + ")";
+        if (agendaAprobada != null) {
+            String obsActual = agendaAprobada.getObservaciones() != null ? agendaAprobada.getObservaciones().trim() : "";
+            if (!obsActual.contains("Evento agendado para el día:")) {
+                agendaAprobada.setObservaciones(obsActual.isEmpty() ? eventInfo : (obsActual + " " + eventInfo));
+            }
+        }
+
+        logAssignmentChange(solicitud, usuario, "EVENTO GOOGLE CALENDAR CREADO (post-aprobación): " + title + " " + eventInfo);
+        solicitudRepository.save(solicitud);
+        return solicitud.getGoogleEventId();
+    }
+
+    /**
+     * Resuelve el calendarId, extrae invitados frecuentes y crea el evento en Google Calendar.
+     * Reutilizado tanto al aprobar una resolución de AGENDA como en la creación post-aprobación.
+     */
+    private String crearEventoGoogleCalendarInterno(Solicitud saved, String emailFallback, java.util.Map<String, Object> calendarData) {
+        String calendarId = calendarData.get("calendarId") != null ? calendarData.get("calendarId").toString() : null;
+        if (calendarId == null || calendarId.trim().isEmpty()) {
+            if (saved.getSheetsConfig() != null && saved.getSheetsConfig().getCalendarId() != null && !saved.getSheetsConfig().getCalendarId().trim().isEmpty()) {
+                calendarId = saved.getSheetsConfig().getCalendarId();
+            }
+        }
+        if (calendarId == null || calendarId.trim().isEmpty()) {
+            // Buscar la configuración de Agenda en la base de datos de manera proactiva
+            java.util.List<com.sgp.backend.entity.SheetsConfig> configs = sheetsConfigRepository.findAll();
+            for (com.sgp.backend.entity.SheetsConfig config : configs) {
+                if (config.getCalendarId() != null && !config.getCalendarId().trim().isEmpty()) {
+                    com.sgp.backend.entity.Project project = projectRepository.findBySheetsConfig(config).orElse(null);
+                    String projectName = (project != null) ? project.getName() : config.getSheetName();
+                    if (projectName != null && projectName.toUpperCase().contains("AGENDA")) {
+                        calendarId = config.getCalendarId();
+                        break;
+                    }
+                }
+            }
+            // Respaldo secundario: cualquier configuración que tenga un calendarId no vacío
+            if (calendarId == null || calendarId.trim().isEmpty()) {
+                for (com.sgp.backend.entity.SheetsConfig config : configs) {
+                    if (config.getCalendarId() != null && !config.getCalendarId().trim().isEmpty()) {
+                        calendarId = config.getCalendarId();
+                        break;
+                    }
+                }
+            }
+        }
+        if (calendarId == null || calendarId.trim().isEmpty()) {
+            calendarId = emailFallback; // Respaldo definitivo al correo electrónico del usuario si no hay configuración
+        }
+        String title = calendarData.get("title") != null ? calendarData.get("title").toString() : "";
+        String description = calendarData.get("description") != null ? calendarData.get("description").toString() : "";
+        String location = calendarData.get("location") != null ? calendarData.get("location").toString() : "";
+        String date = calendarData.get("date") != null ? calendarData.get("date").toString() : "";
+        String time = calendarData.get("time") != null ? calendarData.get("time").toString() : "";
+
+        // Extraer lista de invitados seleccionados (CDU-15)
+        java.util.List<String> guestEmails = new java.util.ArrayList<>();
+        Object guestObj = calendarData.get("guestEmails");
+        if (guestObj instanceof java.util.List<?> list) {
+            for (Object item : list) {
+                if (item != null) {
+                    guestEmails.add(item.toString());
+                }
+            }
+        } else if (guestObj instanceof String str && !str.trim().isEmpty()) {
+            for (String part : str.split(",")) {
+                if (!part.trim().isEmpty()) {
+                    guestEmails.add(part.trim());
+                }
+            }
+        }
+
+        try {
+            return googleCalendarService.createEvent(calendarId, title, description, location, date, time, saved.getId(), guestEmails);
+        } catch (Exception e) {
+            throw new RuntimeException(e.getMessage(), e);
+        }
     }
 
     private void updateSolicitudStatus(Solicitud solicitud) {

@@ -66,6 +66,10 @@ public class SecurityConfig {
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/*/adjuntos", "GET"))
                                                 .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "LECTOR", "OPERADOR", "AUDITOR");
 
+                                        // Creación de evento en Google Calendar post-aprobación (solo ADMINISTRADOR y RESOLUTOR)
+                                        auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/*/calendar-event", "POST"))
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR");
+
                                         // Restricción de solicitudes, proyectos y notificaciones: excluye explícitamente al rol LECTOR
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/**"))
                                                 .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "OPERADOR", "AUDITOR");

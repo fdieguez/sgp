@@ -145,6 +145,7 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
     
     // Estados para eventos de calendario
     const [createCalendarEvent, setCreateCalendarEvent] = useState(false);
+    const [showCalendarModal, setShowCalendarModal] = useState(false);
     const [calendarTitle, setCalendarTitle] = useState('');
     const [calendarDate, setCalendarDate] = useState('');
     const [calendarTime, setCalendarTime] = useState('');
@@ -203,10 +204,28 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
     const isPendingResolutor = isResolutor && Boolean(activeResolutorAssignment && !activeResolutorAssignment.approved && !activeResolutorAssignment.rejected);
     const isApproveDisabled = loading || (activeResolutorAssignment?.tipoResolucion === 'AGENDA' && !asistencia);
 
+    // Permiso para crear evento de Google Calendar post-aprobación en solicitudes de AGENDA sin evento previo
+    const isResolutorAgenda = isResolutor && userTiposResolucion.some(t => t.includes('AGENDA'));
+    const isAdminRole = user?.role === 'ADMINISTRADOR' || user?.role === 'ADMIN';
+    const approvedAgendaAssignment = formData.assignments?.find(
+        a => (a.tipoResolucion || '').trim().toUpperCase() === 'AGENDA' && a.approved
+    );
+    const hasApprovedAgenda = Boolean(approvedAgendaAssignment)
+        || (formData.type?.toUpperCase() === 'AGENDA' && (formData.status || '').toLowerCase() === 'completadas');
+    const hasGoogleCalendarEvent = Boolean(formData.googleEventId && String(formData.googleEventId).trim());
+    const canCreatePostApproveCalendarEvent = !isReadOnly
+        && Boolean(formData.id)
+        && (isAdminRole || isResolutorAgenda)
+        && hasApprovedAgenda
+        && !hasGoogleCalendarEvent;
+
     // Abrir automáticamente el sub-modal de aprobación si el usuario ingresó desde el botón rápido de una AGENDA
     useEffect(() => {
         if (isOpen && openApproveOnMount && isPendingResolutor) {
             setShowApproveConfirm(true);
+        }
+        if (!isOpen) {
+            setShowCalendarModal(false);
         }
     }, [isOpen, openApproveOnMount, isPendingResolutor]);
 
@@ -1261,9 +1280,50 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
         }
     };
 
-    // Cargar invitados frecuentes de Agenda al habilitar la creación del evento (CDU-15)
+    /**
+     * Crea un evento en Google Calendar para una solicitud de AGENDA ya aprobada
+     * que aún no tiene evento agendado (googleEventId vacío).
+     */
+    const handleCrearEventoCalendarPost = async () => {
+        if (!calendarTitle || !calendarTitle.trim()) {
+            toast.error("El título del evento en el calendario es obligatorio.");
+            return;
+        }
+        if (!calendarDate) {
+            toast.error("La fecha del evento en el calendario es obligatoria.");
+            return;
+        }
+        if (!calendarLocation || !calendarLocation.trim()) {
+            toast.error("La ubicación del evento en el calendario es obligatoria.");
+            return;
+        }
+
+        setLoading(true);
+        try {
+            const res = await api.post(`/api/solicitudes/${formData.id}/calendar-event`, {
+                title: calendarTitle.trim(),
+                date: calendarDate,
+                time: calendarTime,
+                location: calendarLocation.trim(),
+                description: calendarDescription,
+                guestEmails: selectedGuests
+            });
+            const newEventId = res.data?.googleEventId || 'CREATED';
+            setFormData(prev => ({ ...prev, googleEventId: newEventId }));
+            toast.success(`Evento creado en Google Calendar para la solicitud #${formData.id}.`);
+            setShowCalendarModal(false);
+            if (onSuccess) onSuccess();
+        } catch (err) {
+            console.error("Error al crear evento en Google Calendar post-aprobación:", err);
+            toast.error(err.response?.data?.message || err.response?.data?.error || "Error al crear el evento en Google Calendar.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Cargar invitados frecuentes de Agenda al habilitar la creación del evento (aprobación o post-aprobación)
     useEffect(() => {
-        if (createCalendarEvent && availableGuests.length === 0) {
+        if ((createCalendarEvent || showCalendarModal) && availableGuests.length === 0) {
             const endpoint = configId ? `/api/config/${configId}/guests` : '/api/config/agenda/guests';
             api.get(endpoint)
                 .then(res => {
@@ -1276,15 +1336,18 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                     console.error('Error cargando invitados para evento de agenda:', err);
                 });
         }
-    }, [createCalendarEvent, configId]);
+    }, [createCalendarEvent, showCalendarModal, configId]);
 
     useEffect(() => {
-        if (showApproveConfirm && (myAssignment?.tipoResolucion === 'AGENDA' || formData.type === 'AGENDA')) {
+        const shouldPrefillCalendar = showCalendarModal
+            || (showApproveConfirm && (myAssignment?.tipoResolucion === 'AGENDA' || formData.type === 'AGENDA'));
+        if (shouldPrefillCalendar) {
             const beneficiario = formData.person?.name || "Sin Beneficiario";
             setCalendarTitle(`SGP Agenda #${formData.id} - ${beneficiario}`);
 
             // Precargar fecha, hora y ubicación desde los atributos cargados en la resolución de Agenda
             const agendaAsgn = (myAssignment?.tipoResolucion === 'AGENDA' ? myAssignment : null)
+                || approvedAgendaAssignment
                 || (formData.assignments || []).find(a => (a.tipoResolucion || '').toUpperCase() === 'AGENDA');
             let agendaDet = {};
             if (agendaAsgn?.detalle) {
@@ -1311,10 +1374,12 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
             ].filter(Boolean);
             setCalendarLocation(locParts.join(', '));
 
-            const desc = `Detalle del Caso: ${formData.description || 'Sin descripción'}\nObservaciones de la Resolución: ${approveObservations || 'Sin observaciones'}\nAsistencia Registrada: ${asistencia || 'No especificada'}`;
+            const obsRef = approveObservations || approvedAgendaAssignment?.observaciones || 'Sin observaciones';
+            const asistRef = asistencia || formData.asistencia || 'No especificada';
+            const desc = `Detalle del Caso: ${formData.description || 'Sin descripción'}\nObservaciones de la Resolución: ${obsRef}\nAsistencia Registrada: ${asistRef}`;
             setCalendarDescription(desc);
         }
-    }, [showApproveConfirm, myAssignment, formData.assignments, formData.type, formData.id, formData.person, formData.fechaEvento, formData.resolutionDate, formData.locationName, formData.barrio, formData.direccion, formData.description, approveObservations, asistencia]);
+    }, [showApproveConfirm, showCalendarModal, myAssignment, approvedAgendaAssignment, formData.assignments, formData.type, formData.id, formData.person, formData.fechaEvento, formData.resolutionDate, formData.locationName, formData.barrio, formData.direccion, formData.description, formData.asistencia, approveObservations, asistencia]);
 
     // Computar zonas únicas de responsables (soportando múltiples zonas separadas por coma)
     const uniqueZones = [...new Set(responsables.flatMap(r => (r.zone || '').split(',').map(z => z.trim()).filter(Boolean)))].sort();
@@ -1983,10 +2048,33 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                     </datalist>
 
                     {user?.role !== 'OPERADOR' && user?.role !== 'DISTRIBUIDOR' && myApprovedAssignment && (
-                        <div className="bg-emerald-900/40 p-4 rounded-xl border border-emerald-700/50 flex flex-col gap-1">
-                            <span className="text-sm font-bold text-emerald-400">✅ Resolución Finalizada</span>
+                        <div className="bg-emerald-900/40 p-4 rounded-xl border border-emerald-700/50 flex flex-col gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-sm font-bold text-emerald-400">✅ Resolución Finalizada</span>
+                                {hasApprovedAgenda && hasGoogleCalendarEvent && (
+                                    <span
+                                        data-testid="badge-evento-calendar-creado"
+                                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/20 text-blue-300 border border-blue-500/40"
+                                    >
+                                        <Calendar className="h-3.5 w-3.5" /> Evento creado en Google Calendar
+                                    </span>
+                                )}
+                            </div>
                             {myApprovedAssignment.observaciones && (
                                 <p className="text-xs text-emerald-200 italic">"{myApprovedAssignment.observaciones}"</p>
+                            )}
+                            {canCreatePostApproveCalendarEvent && (
+                                <div className="pt-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowCalendarModal(true)}
+                                        disabled={loading}
+                                        className="bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 shadow transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                        <Calendar className="h-3.5 w-3.5" />
+                                        Crear evento en Google Calendar
+                                    </button>
+                                </div>
                             )}
                         </div>
                     )}
@@ -2937,6 +3025,19 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                 </button>
                             </>
                         )}
+                        {canCreatePostApproveCalendarEvent && (
+                            <button
+                                type="button"
+                                data-testid="btn-crear-evento-calendar-post"
+                                onClick={() => setShowCalendarModal(true)}
+                                disabled={loading}
+                                className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg font-bold transition-all shadow-lg flex items-center gap-2 disabled:opacity-50"
+                                title="Agendar evento en Google Calendar para esta Agenda ya aprobada"
+                            >
+                                <Calendar className="h-4 w-4" />
+                                Crear evento en Google Calendar
+                            </button>
+                        )}
                         {!isReadOnly && canTomar && (
                             <button
                                 type="button"
@@ -3161,6 +3262,158 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                     className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-2 rounded-lg font-bold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     {loading ? 'Confirmando...' : 'Confirmar y Finalizar'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Sub-modal para crear evento en Google Calendar post-aprobación (AGENDA ya aprobada sin evento) */}
+                {showCalendarModal && (
+                    <div
+                        data-testid="modal-crear-calendar-post"
+                        className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-300"
+                    >
+                        <div className="bg-gray-800 border border-blue-500/50 rounded-2xl shadow-2xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto custom-scrollbar space-y-4 my-auto">
+                            <h3 className="text-lg font-bold text-blue-300 flex items-center gap-2">
+                                <Calendar className="h-5 w-5" /> Crear evento en Google Calendar
+                            </h3>
+                            <p className="text-xs text-gray-300">
+                                Revisá los datos precargados de la Agenda aprobada y seleccioná los invitados antes de agendar el evento.
+                            </p>
+
+                            <div className="space-y-3 bg-blue-950/30 p-4 rounded-xl border border-blue-500/30">
+                                <div>
+                                    <label className="block text-[10px] text-gray-400 uppercase font-bold mb-1">Título *</label>
+                                    <input
+                                        type="text"
+                                        data-testid="calendar-post-title"
+                                        value={calendarTitle}
+                                        onChange={(e) => setCalendarTitle(e.target.value)}
+                                        className="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-white text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                                    />
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-[10px] text-gray-400 uppercase font-bold mb-1">Fecha *</label>
+                                        <input
+                                            type="date"
+                                            data-testid="calendar-post-date"
+                                            value={calendarDate}
+                                            onChange={(e) => setCalendarDate(e.target.value)}
+                                            className="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-white text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] text-gray-400 uppercase font-bold mb-1">Hora (Opcional)</label>
+                                        <input
+                                            type="time"
+                                            data-testid="calendar-post-time"
+                                            value={calendarTime}
+                                            onChange={(e) => setCalendarTime(e.target.value)}
+                                            className="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-white text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] text-gray-400 uppercase font-bold mb-1">Ubicación *</label>
+                                    <input
+                                        type="text"
+                                        data-testid="calendar-post-location"
+                                        value={calendarLocation}
+                                        onChange={(e) => setCalendarLocation(e.target.value)}
+                                        className="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-white text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] text-gray-400 uppercase font-bold mb-1">Descripción</label>
+                                    <textarea
+                                        rows="3"
+                                        data-testid="calendar-post-description"
+                                        value={calendarDescription}
+                                        onChange={(e) => setCalendarDescription(e.target.value)}
+                                        className="w-full bg-gray-900 border border-gray-700 rounded-lg p-2 text-white text-xs outline-none focus:ring-2 focus:ring-blue-500"
+                                    />
+                                </div>
+
+                                {/* Selector de Invitados Frecuentes */}
+                                <div className="pt-2 border-t border-blue-500/20">
+                                    <div className="flex items-center justify-between mb-1.5">
+                                        <label className="text-[10px] text-blue-300 uppercase font-bold flex items-center gap-1">
+                                            <Users className="h-3.5 w-3.5" /> Invitados al evento ({selectedGuests.length})
+                                        </label>
+                                        {availableGuests.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (selectedGuests.length === availableGuests.length) {
+                                                        setSelectedGuests([]);
+                                                    } else {
+                                                        setSelectedGuests(availableGuests.map(g => g.email));
+                                                    }
+                                                }}
+                                                className="text-[10px] text-indigo-400 hover:text-indigo-300 underline font-semibold"
+                                            >
+                                                {selectedGuests.length === availableGuests.length ? 'Deseleccionar todos' : 'Seleccionar todos'}
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    {availableGuests.length === 0 ? (
+                                        <p className="text-[11px] text-gray-400 italic bg-gray-900/60 p-2 rounded-lg border border-gray-800">
+                                            No hay invitados frecuentes configurados en la Agenda. Puede registrarlos desde la Configuración de Agenda.
+                                        </p>
+                                    ) : (
+                                        <div className="space-y-1 max-h-36 overflow-y-auto pr-1 bg-gray-900/70 p-2 rounded-lg border border-gray-800">
+                                            {availableGuests.map(guest => {
+                                                const isChecked = selectedGuests.includes(guest.email);
+                                                return (
+                                                    <label
+                                                        key={guest.id}
+                                                        className="flex items-center justify-between p-1 rounded hover:bg-gray-800/60 cursor-pointer text-xs"
+                                                    >
+                                                        <div className="flex items-center gap-2 min-w-0 pr-2">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={isChecked}
+                                                                onChange={(e) => {
+                                                                    if (e.target.checked) {
+                                                                        setSelectedGuests(prev => [...prev, guest.email]);
+                                                                    } else {
+                                                                        setSelectedGuests(prev => prev.filter(em => em !== guest.email));
+                                                                    }
+                                                                }}
+                                                                className="w-3.5 h-3.5 text-blue-500 bg-gray-950 border-gray-700 rounded focus:ring-blue-500"
+                                                            />
+                                                            <span className="text-gray-200 font-medium truncate">{guest.name}</span>
+                                                        </div>
+                                                        <span className="text-[10px] text-gray-500 font-mono truncate">{guest.email}</span>
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end gap-3 pt-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowCalendarModal(false)}
+                                    disabled={loading}
+                                    className="px-4 py-2 text-gray-400 hover:text-white"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="button"
+                                    data-testid="btn-confirmar-calendar-post"
+                                    onClick={handleCrearEventoCalendarPost}
+                                    disabled={loading || !calendarTitle.trim() || !calendarDate || !calendarLocation.trim()}
+                                    className="bg-blue-600 hover:bg-blue-500 text-white px-6 py-2 rounded-lg font-bold shadow-lg flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    <Calendar className="h-4 w-4" />
+                                    {loading ? 'Agendando...' : 'Crear Evento'}
                                 </button>
                             </div>
                         </div>
