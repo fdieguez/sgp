@@ -54,6 +54,9 @@ public class UserService {
                 throw new IllegalArgumentException("La zona es obligatoria para el rol Responsable");
             }
         }
+        if (finalRole.contains("VEEDOR") && (tipoResolucionIds == null || tipoResolucionIds.isEmpty())) {
+            throw new IllegalArgumentException("Debe seleccionar al menos un tipo de resolución para el rol Veedor");
+        }
 
         User user = new User();
         user.setEmail(email);
@@ -117,6 +120,13 @@ public class UserService {
         if (user.getRole() != null && user.getRole().contains("RESPONSABLE")) {
             if (user.getZone() == null || user.getZone().trim().isEmpty()) {
                 throw new IllegalArgumentException("La zona es obligatoria para el rol Responsable");
+            }
+        }
+        if (user.getRole() != null && user.getRole().contains("VEEDOR")) {
+            boolean sinTiposEnviados = tipoResolucionIds != null && tipoResolucionIds.isEmpty();
+            boolean sinTiposActuales = tipoResolucionIds == null && (user.getTiposResolucion() == null || user.getTiposResolucion().isEmpty());
+            if (sinTiposEnviados || sinTiposActuales) {
+                throw new IllegalArgumentException("Debe seleccionar al menos un tipo de resolución para el rol Veedor");
             }
         }
 

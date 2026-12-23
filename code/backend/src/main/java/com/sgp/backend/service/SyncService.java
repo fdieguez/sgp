@@ -1187,14 +1187,19 @@ public class SyncService {
 
                         if (amountFromSheet.compareTo(java.math.BigDecimal.ZERO) > 0) {
                             // APROBADA (importe > 0)
-                            if (!"completadas".equalsIgnoreCase(solicitud.getStatus())) {
-                                solicitud.setStatus("completadas");
-                                solicitud.setResolutionApproved(true);
-                                isModified = true;
+                            boolean alreadyApproved = subsidioAssignment != null && Boolean.TRUE.equals(subsidioAssignment.getApproved());
+                            if (!alreadyApproved || "consideracion".equalsIgnoreCase(solicitud.getStatus())) {
                                 if (subsidioAssignment != null) {
                                     subsidioAssignment.setApproved(true);
+                                    subsidioAssignment.setRejected(false);
                                     subsidioAssignment.setObservaciones("Aprobado automáticamente por importación de planilla (Importe > 0)");
                                 }
+                                boolean hasOtherPending = solicitud.getResolutorAssignments() != null &&
+                                        solicitud.getResolutorAssignments().stream()
+                                                .anyMatch(a -> !Boolean.TRUE.equals(a.getApproved()) && !Boolean.TRUE.equals(a.getRejected()));
+                                solicitud.setStatus(hasOtherPending ? "en resolucion" : "completadas");
+                                solicitud.setResolutionApproved(!hasOtherPending);
+                                isModified = true;
                                 logAssignmentChange(solicitud, null, "Solicitud APROBADA por importación de planilla con monto: " + amountFromSheet);
                                 // Disparar envío de correo
                                 try {
@@ -1208,14 +1213,25 @@ public class SyncService {
                             }
                         } else if (amountFromSheet.compareTo(java.math.BigDecimal.ZERO) == 0) {
                             // DESAPROBADA (importe == 0)
-                            if (!"rechazada".equalsIgnoreCase(solicitud.getStatus())) {
-                                solicitud.setStatus("rechazada");
-                                solicitud.setResolutionApproved(false);
-                                isModified = true;
+                            boolean alreadyRejected = subsidioAssignment != null && Boolean.TRUE.equals(subsidioAssignment.getRejected());
+                            if (!alreadyRejected || "consideracion".equalsIgnoreCase(solicitud.getStatus())) {
                                 if (subsidioAssignment != null) {
                                     subsidioAssignment.setApproved(false);
+                                    subsidioAssignment.setRejected(true);
                                     subsidioAssignment.setObservaciones("Desaprobado automáticamente por importación de planilla (Importe = 0)");
                                 }
+                                var allAsgns = solicitud.getResolutorAssignments();
+                                if (allAsgns != null && !allAsgns.isEmpty()) {
+                                    boolean hasOtherPending = allAsgns.stream()
+                                            .anyMatch(a -> !Boolean.TRUE.equals(a.getApproved()) && !Boolean.TRUE.equals(a.getRejected()));
+                                    boolean hasAnyApproved = allAsgns.stream()
+                                            .anyMatch(a -> Boolean.TRUE.equals(a.getApproved()));
+                                    solicitud.setStatus(hasOtherPending ? "en resolucion" : (hasAnyApproved ? "completadas" : "rechazada"));
+                                } else {
+                                    solicitud.setStatus("rechazada");
+                                }
+                                solicitud.setResolutionApproved(false);
+                                isModified = true;
                                 logAssignmentChange(solicitud, null, "Solicitud DESAPROBADA por importación de planilla (Importe = 0)");
                             }
                         } else {

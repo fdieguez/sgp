@@ -30,6 +30,7 @@ public class SolicitudController {
             @RequestParam(required = false) String locationId,
             @RequestParam(required = false) String origin,
             @RequestParam(required = false) String tipoPedido,
+            @RequestParam(required = false) String tipoResolucion,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateTo,
             @RequestParam(defaultValue = "0") int page,
@@ -42,7 +43,7 @@ public class SolicitudController {
                 sortParams[0]
         ));
         
-        return ResponseEntity.ok(solicitudService.getAllSolicitudes(status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, pageable));
+        return ResponseEntity.ok(solicitudService.getAllSolicitudes(status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, tipoResolucion, pageable));
     }
 
     @GetMapping("/config/{configId}")
@@ -55,6 +56,7 @@ public class SolicitudController {
             @RequestParam(required = false) String locationId,
             @RequestParam(required = false) String origin,
             @RequestParam(required = false) String tipoPedido,
+            @RequestParam(required = false) String tipoResolucion,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateTo,
             @RequestParam(defaultValue = "0") int page,
@@ -67,7 +69,7 @@ public class SolicitudController {
                 sortParams[0]
         ));
         
-        return ResponseEntity.ok(solicitudService.getSolicitudesByConfig(configId, status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, pageable));
+        return ResponseEntity.ok(solicitudService.getSolicitudesByConfig(configId, status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, tipoResolucion, pageable));
     }
 
     @GetMapping("/{id}")
@@ -254,9 +256,10 @@ public class SolicitudController {
             @RequestParam(required = false) String locationId,
             @RequestParam(required = false) String origin,
             @RequestParam(required = false) String tipoPedido,
+            @RequestParam(required = false) String tipoResolucion,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateTo) {
-        return ResponseEntity.ok(solicitudService.getSolicitudStats(null, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
+        return ResponseEntity.ok(solicitudService.getSolicitudStats(null, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, tipoResolucion));
     }
 
     @GetMapping("/config/{configId}/stats")
@@ -268,8 +271,9 @@ public class SolicitudController {
             @RequestParam(required = false) String locationId,
             @RequestParam(required = false) String origin,
             @RequestParam(required = false) String tipoPedido,
+            @RequestParam(required = false) String tipoResolucion,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate dateTo) {
-        return ResponseEntity.ok(solicitudService.getSolicitudStats(configId, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
+        return ResponseEntity.ok(solicitudService.getSolicitudStats(configId, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, tipoResolucion));
     }
 }

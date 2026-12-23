@@ -7,6 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import CreateConfigModal from '../components/CreateConfigModal';
 import SolicitudModal from '../components/SolicitudModal';
 import Navbar from '../components/Navbar';
+import toast from 'react-hot-toast';
 // import dashboardService from '../services/dashboardService';
 import auditorService from '../services/auditorService';
 import AuditorHistorialTab from '../components/auditor/AuditorHistorialTab';
@@ -31,7 +32,15 @@ import {
     // Trophy,
     Users,
     Layers,
-    Clock
+    Clock,
+    Calendar,
+    CheckCircle2,
+    AlertTriangle,
+    Settings,
+    Trash2,
+    Activity,
+    FileText,
+    ShieldCheck
 } from 'lucide-react';
 
 /* Gráficos usados únicamente en la vista de Demandas (oculta temporalmente; tal vez se reutilice en el futuro)
@@ -55,6 +64,9 @@ import {
 
 export default function DashboardPage() {
     const [configs, setConfigs] = useState([]);
+    const [adminSummary, setAdminSummary] = useState(null);
+    const [calendarCheckMap, setCalendarCheckMap] = useState({});
+    const [checkingCalendarId, setCheckingCalendarId] = useState(null);
     const [loading, setLoading] = useState(true);
     const [syncingId, setSyncingId] = useState(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -104,12 +116,45 @@ export default function DashboardPage() {
     const fetchConfigs = async () => {
         setLoading(true);
         try {
-            const response = await api.get('/api/config');
-            setConfigs(response.data);
+            const [configRes, summaryRes] = await Promise.all([
+                api.get('/api/config'),
+                api.get('/api/admin/resumen-sistema').catch(() => ({ data: null }))
+            ]);
+            setConfigs(configRes.data || []);
+            if (summaryRes?.data) {
+                setAdminSummary(summaryRes.data);
+            }
         } catch (error) {
-            console.error("Error fetching configs", error);
+            console.error("Error fetching admin dashboard data", error);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleCheckCalendar = async (configId) => {
+        setCheckingCalendarId(configId);
+        try {
+            const res = await api.post(`/api/config/${configId}/check-calendar`);
+            const active = Boolean(res.data?.active);
+            const errorMsg = res.data?.error || '';
+            setCalendarCheckMap(prev => ({
+                ...prev,
+                [configId]: { active, error: errorMsg, checkedAt: new Date() }
+            }));
+            if (active) {
+                toast.success('Conexión con Google Calendar verificada correctamente.');
+            } else {
+                toast.error(errorMsg || 'No se pudo verificar el acceso al calendario.');
+            }
+        } catch (err) {
+            const msg = err.response?.data?.error || 'Error al verificar conexión con Google Calendar.';
+            setCalendarCheckMap(prev => ({
+                ...prev,
+                [configId]: { active: false, error: msg, checkedAt: new Date() }
+            }));
+            toast.error(msg);
+        } finally {
+            setCheckingCalendarId(null);
         }
     };
 
@@ -157,11 +202,11 @@ export default function DashboardPage() {
         setSyncingId(id);
         try {
             await api.post(`/api/sync/${id}`);
+            toast.success("Sincronización ejecutada correctamente.");
             fetchConfigs();
-            // fetchAuditorStats(); // Vista de Demandas oculta temporalmente
         } catch (error) {
             console.error("Sync failed", error);
-            alert("Error al sincronizar");
+            toast.error(error.response?.data?.message || error.response?.data?.error || "Error al sincronizar la planilla.");
         } finally {
             setSyncingId(null);
         }
@@ -171,10 +216,11 @@ export default function DashboardPage() {
         if (!window.confirm("¿Seguro que deseas eliminar esta planilla?")) return;
         try {
             await api.delete(`/api/config/${id}`);
+            toast.success("Planilla eliminada.");
             fetchConfigs();
         } catch (error) {
             console.error("Delete failed", error);
-            alert("Error al eliminar");
+            toast.error("Error al eliminar la planilla.");
         }
     };
 
@@ -825,20 +871,40 @@ export default function DashboardPage() {
                     <div>
                         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2">
                             <LayoutDashboard className="text-indigo-500 h-6 w-6 sm:h-8 sm:w-8 shrink-0" />
-                            {isAuditor ? 'Control y Seguimiento' : 'Panel de Control'}
+                            {isAuditor ? 'Control y Seguimiento' : 'Panel de Administración'}
                         </h1>
                         <p className="text-xs text-gray-400 mt-1 font-medium">
-                            {isAuditor ? 'Panel integral de auditoría, beneficiarios, equipo e informes gerenciales.' : 'Acceso a planillas conectadas y visión general de solicitudes.'}
+                            {isAuditor
+                                ? 'Panel integral de auditoría, beneficiarios, equipo e informes gerenciales.'
+                                : 'Resumen operativo de uso del sistema, acceso rápido a solicitudes y estado de integraciones.'}
                         </p>
                     </div>
                     {isAdmin && (
-                        <button
-                            onClick={() => setIsModalOpen(true)}
-                            className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 px-4 py-2 rounded-lg font-medium transition-colors"
-                        >
-                            <Plus className="h-5 w-5" />
-                            Nueva Planilla
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                                to="/mis-solicitudes"
+                                data-testid="admin-cta-solicitudes"
+                                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm font-bold transition-colors shadow-lg shadow-indigo-900/20"
+                            >
+                                <LayoutDashboard className="h-4 w-4" />
+                                Todas las Solicitudes
+                            </Link>
+                            <Link
+                                to="/settings"
+                                data-testid="admin-cta-settings"
+                                className="flex items-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors"
+                            >
+                                <Settings className="h-4 w-4 text-indigo-400" />
+                                Usuarios y Configuración
+                            </Link>
+                            <button
+                                onClick={() => setIsModalOpen(true)}
+                                className="flex items-center gap-1.5 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 px-3.5 py-2 rounded-xl text-sm font-semibold transition-colors cursor-pointer"
+                            >
+                                <Plus className="h-4 w-4 text-emerald-400" />
+                                Nueva Planilla
+                            </button>
+                        </div>
                     )}
                 </div>
 
@@ -925,99 +991,308 @@ export default function DashboardPage() {
                         )}
                     </div>
                 ) : (
-                    <div className="space-y-8">
-                        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                            <Link
-                                to="/mis-solicitudes"
-                                className="bg-gray-800 rounded-xl border border-indigo-500 shadow-[0_0_15px_rgba(99,102,241,0.2)] overflow-hidden hover:border-indigo-400 transition-all duration-300 group flex flex-col justify-between"
-                            >
-                                <div className="p-6">
-                                    <div className="flex items-start justify-between mb-4">
-                                        <div className="p-3 bg-indigo-900/50 rounded-lg">
-                                            <LayoutDashboard className="h-6 w-6 text-indigo-400" />
+                    <div className="space-y-6" data-testid="admin-dashboard-view">
+                        {/* Bloque 1: Resumen ligero de uso y carga del sistema */}
+                        {adminSummary && (
+                            <section className="space-y-4" data-testid="admin-resumen-uso">
+                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                                    <Link
+                                        to="/mis-solicitudes"
+                                        className="bg-gray-800 border border-gray-700 hover:border-indigo-500/60 rounded-2xl p-5 transition-all group shadow-sm"
+                                    >
+                                        <div className="flex items-center justify-between mb-2">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Total Solicitudes</span>
+                                            <Layers className="h-4 w-4 text-indigo-400" />
+                                        </div>
+                                        <div className="text-3xl font-black text-white">{adminSummary.totalSolicitudes ?? 0}</div>
+                                        <div className="text-xs text-gray-400 mt-1 flex items-center justify-between">
+                                            <span>{adminSummary.abiertasTotal ?? 0} abiertas · {adminSummary.solicitudesPorEstado?.completadas ?? 0} resueltas</span>
+                                            <ChevronRight className="h-3.5 w-3.5 text-indigo-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                        </div>
+                                    </Link>
+
+                                    <div className="bg-gray-800 border border-gray-700 rounded-2xl p-5 shadow-sm">
+                                        <div className="flex items-center justify-between mb-2">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Carga Reciente</span>
+                                            <Activity className="h-4 w-4 text-emerald-400" />
+                                        </div>
+                                        <div className="text-3xl font-black text-emerald-400">+{adminSummary.ultimos7Dias ?? 0}</div>
+                                        <div className="text-xs text-gray-400 mt-1">
+                                            Últimos 7 días · <span className="text-gray-300 font-semibold">+{adminSummary.ultimos30Dias ?? 0}</span> en 30 días
                                         </div>
                                     </div>
-                                    <h3 className="text-lg font-bold mb-1 text-white group-hover:text-indigo-400 transition-colors">
-                                        Todas las Solicitudes
-                                    </h3>
-                                    <p className="text-gray-400 text-xs mb-6">
-                                        Gestión integral de solicitudes cargadas de forma manual o sincronizadas.
-                                    </p>
-                                </div>
-                                <div className="flex items-center justify-end p-6 pt-4 border-t border-gray-700/50">
-                                    <span className="text-xs font-bold text-indigo-400 group-hover:text-indigo-300 flex items-center gap-1">
-                                        Ver Listado <ChevronRight className="h-4 w-4" />
-                                    </span>
-                                </div>
-                            </Link>
 
-                            {configs.map((config) => (
-                                <div key={config.id} className="bg-gray-800 rounded-xl border border-gray-700 shadow-lg overflow-hidden hover:border-indigo-500/50 transition-all duration-300 group flex flex-col justify-between">
-                                    <div className="p-6">
-                                        <div className="flex items-start justify-between mb-4">
-                                            <div className="p-3 bg-gray-900/50 rounded-lg">
-                                                <FileSpreadsheet className="h-6 w-6 text-green-400" />
-                                            </div>
-                                            <span className={`px-3 py-1 rounded-full text-xs font-medium border ${config.status === 'SUCCESS'
-                                                ? 'bg-green-900/30 text-green-400 border-green-800'
-                                                : config.status === 'ERROR'
-                                                    ? 'bg-red-900/30 text-red-400 border-red-800'
-                                                    : 'bg-gray-700 text-gray-300 border-gray-600'
-                                                }`}>
-                                                {config.status || 'PENDING'}
-                                            </span>
+                                    <Link
+                                        to="/settings"
+                                        className="bg-gray-800 border border-gray-700 hover:border-indigo-500/60 rounded-2xl p-5 transition-all group shadow-sm"
+                                    >
+                                        <div className="flex items-center justify-between mb-2">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Usuarios Activos</span>
+                                            <Users className="h-4 w-4 text-sky-400" />
                                         </div>
+                                        <div className="text-3xl font-black text-white">
+                                            {adminSummary.usuariosActivos ?? 0}
+                                            <span className="text-base font-semibold text-gray-500"> / {adminSummary.usuariosTotales ?? 0}</span>
+                                        </div>
+                                        <div className="text-xs text-gray-400 mt-1 flex items-center justify-between">
+                                            <span>Administrar roles y veedores</span>
+                                            <ChevronRight className="h-3.5 w-3.5 text-sky-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                                        </div>
+                                    </Link>
 
-                                        <h3 className="text-lg font-semibold mb-1 truncate text-white" title={config.sheetName}>
-                                            {config.sheetName}
-                                        </h3>
-                                        <p className="text-gray-400 text-xs mb-6 truncate" title={config.spreadsheetId}>
-                                            ID: {config.spreadsheetId}
-                                        </p>
+                                    <div className="bg-gray-800 border border-gray-700 rounded-2xl p-5 shadow-sm">
+                                        <div className="flex items-center justify-between mb-2">
+                                            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Base de Datos</span>
+                                            <FileText className="h-4 w-4 text-amber-400" />
+                                        </div>
+                                        <div className="text-3xl font-black text-white">{adminSummary.beneficiariosTotales ?? 0}</div>
+                                        <div className="text-xs text-gray-400 mt-1">
+                                            Beneficiarios · <span className="text-gray-300 font-semibold">{adminSummary.adjuntosTotales ?? 0}</span> adjuntos
+                                        </div>
                                     </div>
+                                </div>
 
-                                    <div className="flex items-center justify-between p-6 pt-4 border-t border-gray-700/50">
-                                        <div className="text-xs text-gray-500">
-                                            {config.lastSync ? `Updated: ${new Date(config.lastSync).toLocaleTimeString()}` : 'Never synced'}
-                                        </div>
-                                        <div className="flex gap-2">
-                                            <button
-                                                onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleDelete(config.id); }}
-                                                className="p-2 text-red-400 hover:text-red-300 hover:bg-red-900/20 rounded-lg transition-colors"
-                                                title="Eliminar"
-                                            >
-                                                <Plus className="h-4 w-4 rotate-45 text-red-500" />
-                                            </button>
-                                            <button
-                                                onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleSync(config.id); }}
-                                                disabled={syncingId === config.id}
-                                                className={`p-2 rounded-lg transition-colors ${syncingId === config.id ? 'cursor-wait text-indigo-400 bg-indigo-900/20' : 'text-gray-400 hover:text-white hover:bg-gray-700'}`}
-                                                title="Sincronizar ahora"
-                                            >
-                                                <RefreshCw className={`h-4 w-4 ${syncingId === config.id ? 'animate-spin' : ''}`} />
-                                            </button>
-                                            <Link
-                                                to={`/projects/config/${config.id}`}
-                                                className="p-2 text-indigo-400 hover:text-indigo-300 hover:bg-indigo-900/20 rounded-lg transition-colors"
-                                                title="Ver Datos"
-                                            >
-                                                <ChevronRight className="h-4 w-4" />
+                                {/* Distribución por Estado + Carga por Área */}
+                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                                    <div className="lg:col-span-7 bg-gray-800/70 border border-gray-700/80 rounded-2xl p-5">
+                                        <div className="flex items-center justify-between mb-3">
+                                            <h2 className="text-xs font-black uppercase tracking-wider text-gray-400">Estado de Solicitudes</h2>
+                                            <Link to="/mis-solicitudes" className="text-xs font-bold text-indigo-400 hover:text-indigo-300 flex items-center gap-1">
+                                                Ver todas <ChevronRight className="h-3.5 w-3.5" />
                                             </Link>
                                         </div>
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                                            {[
+                                                { key: 'pendiente', label: 'Pendientes', tone: 'text-yellow-400 bg-yellow-900/20 border-yellow-800/60' },
+                                                { key: 'en proceso', label: 'Asignadas', tone: 'text-blue-400 bg-blue-900/20 border-blue-800/60' },
+                                                { key: 'en resolucion', label: 'En Resolución', tone: 'text-purple-400 bg-purple-900/20 border-purple-800/60' },
+                                                { key: 'consideracion', label: 'Consideración', tone: 'text-orange-400 bg-orange-900/20 border-orange-800/60' },
+                                                { key: 'completadas', label: 'Resueltas', tone: 'text-emerald-400 bg-emerald-900/20 border-emerald-800/60' },
+                                                { key: 'rechazada', label: 'Rechazadas', tone: 'text-red-400 bg-red-900/20 border-red-800/60' }
+                                            ].map(item => (
+                                                <Link
+                                                    key={item.key}
+                                                    to={`/mis-solicitudes?status=${encodeURIComponent(item.key)}`}
+                                                    className={`p-3 rounded-xl border transition-all hover:scale-[1.02] ${item.tone}`}
+                                                >
+                                                    <div className="text-[11px] font-bold uppercase tracking-wide opacity-80">{item.label}</div>
+                                                    <div className="text-2xl font-black mt-0.5">{adminSummary.solicitudesPorEstado?.[item.key] ?? 0}</div>
+                                                </Link>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div className="lg:col-span-5 bg-gray-800/70 border border-gray-700/80 rounded-2xl p-5">
+                                        <h2 className="text-xs font-black uppercase tracking-wider text-gray-400 mb-3">Carga por Área de Resolución</h2>
+                                        <div className="space-y-2">
+                                            {(adminSummary.cargaPorArea || []).map(area => {
+                                                const labelMap = {
+                                                    'AGENDA': 'Agenda',
+                                                    'SUBSIDIO EN DINERO': 'Subsidio en Dinero',
+                                                    'SUBSIDIO EN ESPECIE': 'Subsidio en Especie',
+                                                    'DECLARACION DE INTERES': 'Declaración de Interés',
+                                                    'OTRO': 'Otro'
+                                                };
+                                                const label = labelMap[area.tipo] || area.tipo;
+                                                return (
+                                                    <div key={area.tipo} className="flex items-center justify-between py-2 px-3 rounded-xl bg-gray-900/50 border border-gray-700/60 text-xs">
+                                                        <span className="font-bold text-gray-200">{label}</span>
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="text-gray-400 font-semibold">{area.total} total</span>
+                                                            {area.pendientes > 0 ? (
+                                                                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold text-[10px]">
+                                                                    {area.pendientes} pend.
+                                                                </span>
+                                                            ) : (
+                                                                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-[10px]">
+                                                                    Al día
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                            {(!adminSummary.cargaPorArea || adminSummary.cargaPorArea.length === 0) && (
+                                                <p className="text-xs text-gray-500 italic">Sin asignaciones registradas aún.</p>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
-                            ))}
-                        </div>
-
-                        {configs.length === 0 && (
-                            <div className="text-center py-12 bg-gray-800/30 rounded-2xl border border-gray-700/50">
-                                <FileSpreadsheet className="h-12 w-16 mx-auto text-gray-600 mb-4" />
-                                <h3 className="text-lg font-medium text-gray-400">No hay planillas de Google Sheets conectadas</h3>
-                                <p className="text-gray-500 text-sm mt-1">Puedes conectar hojas de cálculo haciendo clic en el botón "Nueva Planilla" arriba a la derecha.</p>
-                            </div>
+                            </section>
                         )}
 
+                        {/* Bloque 2: Estado de Integraciones (Google Calendar y Planillas Externas) */}
+                        <section className="space-y-4" data-testid="admin-integraciones">
+                            <div className="flex items-center justify-between">
+                                <h2 className="text-xs font-black uppercase tracking-wider text-gray-400 flex items-center gap-2">
+                                    <ShieldCheck className="h-4 w-4 text-indigo-400" />
+                                    Integraciones Configuradas (Calendario y Planilla Externa)
+                                </h2>
+                            </div>
 
+                            {(() => {
+                                const calendarConfigs = configs.filter(c =>
+                                    (c.calendarId && c.calendarId.trim() !== '') ||
+                                    (c.sheetName || '').toUpperCase().includes('AGENDA')
+                                );
+                                const sheetConfigs = configs.filter(c =>
+                                    c.spreadsheetId && !c.spreadsheetId.startsWith('spreadsheet-')
+                                );
+
+                                return (
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                        {/* Tarjeta Google Calendar */}
+                                        <div className="bg-gray-800 border border-gray-700 rounded-2xl p-5 space-y-4 shadow-sm">
+                                            <div className="flex items-center justify-between">
+                                                <div className="flex items-center gap-2.5">
+                                                    <div className="p-2.5 rounded-xl bg-blue-900/40 text-blue-400">
+                                                        <Calendar className="h-5 w-5" />
+                                                    </div>
+                                                    <div>
+                                                        <h3 className="text-sm font-bold text-white">Google Calendar (Agenda)</h3>
+                                                        <p className="text-[11px] text-gray-400">Calendario vinculado para eventos aprobados</p>
+                                                    </div>
+                                                </div>
+                                                <Link
+                                                    to="/settings"
+                                                    className="text-xs font-semibold text-indigo-400 hover:text-indigo-300"
+                                                >
+                                                    Configurar
+                                                </Link>
+                                            </div>
+
+                                            {calendarConfigs.length === 0 ? (
+                                                <p className="text-xs text-gray-500 italic">No hay ningún Google Calendar configurado actualmente.</p>
+                                            ) : (
+                                                <div className="space-y-3">
+                                                    {calendarConfigs.map(cfg => {
+                                                        const checkState = calendarCheckMap[cfg.id];
+                                                        return (
+                                                            <div key={cfg.id} className="p-3.5 rounded-xl bg-gray-900/60 border border-gray-700/70 space-y-2.5">
+                                                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                                                    <div className="min-w-0">
+                                                                        <div className="text-[11px] uppercase tracking-wider text-gray-500 font-bold">{cfg.sheetName || 'AGENDA'}</div>
+                                                                        <div className="text-sm font-mono font-bold text-blue-300 truncate" title={cfg.calendarId || 'Sin configurar'}>
+                                                                            {cfg.calendarId || 'Sin correo/ID de calendario'}
+                                                                        </div>
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        data-testid={`btn-check-calendar-${cfg.id}`}
+                                                                        disabled={checkingCalendarId === cfg.id}
+                                                                        onClick={() => handleCheckCalendar(cfg.id)}
+                                                                        className="px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                                                                    >
+                                                                        <RefreshCw className={`h-3.5 w-3.5 ${checkingCalendarId === cfg.id ? 'animate-spin' : ''}`} />
+                                                                        Verificar conexión
+                                                                    </button>
+                                                                </div>
+                                                                {checkState && (
+                                                                    <div className={`text-xs px-3 py-2 rounded-lg border flex items-start gap-2 ${
+                                                                        checkState.active
+                                                                            ? 'bg-emerald-950/40 border-emerald-700/60 text-emerald-300'
+                                                                            : 'bg-red-950/40 border-red-700/60 text-red-300'
+                                                                    }`}>
+                                                                        {checkState.active
+                                                                            ? <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                                                                            : <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />}
+                                                                        <span>{checkState.active ? 'Acceso verificado correctamente con la cuenta de servicio.' : checkState.error}</span>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Tarjeta Planillas Externas (Google Sheets) */}
+                                        <div className="bg-gray-800 border border-gray-700 rounded-2xl p-5 space-y-4 shadow-sm">
+                                            <div className="flex items-center justify-between">
+                                                <div className="flex items-center gap-2.5">
+                                                    <div className="p-2.5 rounded-xl bg-emerald-900/40 text-emerald-400">
+                                                        <FileSpreadsheet className="h-5 w-5" />
+                                                    </div>
+                                                    <div>
+                                                        <h3 className="text-sm font-bold text-white">Planillas Externas (Google Sheets)</h3>
+                                                        <p className="text-[11px] text-gray-400">Hojas conectadas para sincronización y subsidios</p>
+                                                    </div>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setIsModalOpen(true)}
+                                                    className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                                                >
+                                                    + Conectar
+                                                </button>
+                                            </div>
+
+                                            {sheetConfigs.length === 0 ? (
+                                                <p className="text-xs text-gray-500 italic">No hay planillas de Google Sheets conectadas.</p>
+                                            ) : (
+                                                <div className="space-y-3">
+                                                    {sheetConfigs.map(cfg => (
+                                                        <div key={cfg.id} className="p-3.5 rounded-xl bg-gray-900/60 border border-gray-700/70 space-y-2.5">
+                                                            <div className="flex items-start justify-between gap-2">
+                                                                <div className="min-w-0">
+                                                                    <div className="flex items-center gap-2">
+                                                                        <span className="text-sm font-bold text-white truncate">{cfg.sheetName}</span>
+                                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                                            cfg.status === 'SUCCESS' || cfg.status === 'ACTIVE'
+                                                                                ? 'bg-emerald-900/30 text-emerald-400 border-emerald-800'
+                                                                                : cfg.status === 'ERROR'
+                                                                                    ? 'bg-red-900/30 text-red-400 border-red-800'
+                                                                                    : 'bg-gray-700 text-gray-300 border-gray-600'
+                                                                        }`}>
+                                                                            {cfg.status || 'PENDIENTE'}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="text-[11px] font-mono text-gray-400 truncate mt-0.5" title={cfg.spreadsheetId}>
+                                                                        ID: {cfg.spreadsheetId}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-800">
+                                                                <span className="text-[11px] text-gray-500">
+                                                                    {cfg.lastSync ? `Últ. sincro: ${new Date(cfg.lastSync).toLocaleString('es-AR')}` : 'Sin sincronización registrada'}
+                                                                </span>
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleSync(cfg.id)}
+                                                                        disabled={syncingId === cfg.id}
+                                                                        className="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                                                        title="Sincronizar ahora"
+                                                                    >
+                                                                        <RefreshCw className={`h-3 w-3 ${syncingId === cfg.id ? 'animate-spin' : ''}`} />
+                                                                        Sincronizar
+                                                                    </button>
+                                                                    <Link
+                                                                        to={`/projects/config/${cfg.id}`}
+                                                                        className="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-indigo-300 text-[11px] font-bold flex items-center gap-1"
+                                                                        title="Ver registros de esta planilla"
+                                                                    >
+                                                                        Ver datos <ChevronRight className="h-3 w-3" />
+                                                                    </Link>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleDelete(cfg.id)}
+                                                                        className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-900/20 rounded-lg transition-colors cursor-pointer"
+                                                                        title="Desvincular planilla"
+                                                                    >
+                                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+                        </section>
                     </div>
                 )}
 

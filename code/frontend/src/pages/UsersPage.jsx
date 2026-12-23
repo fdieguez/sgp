@@ -11,7 +11,8 @@ import {
     User as UserIcon,
     AlertCircle,
     Briefcase,
-    Users
+    Users,
+    Eye
 } from 'lucide-react';
 
 export default function UsersPage({ isEmbedded = false }) {
@@ -84,11 +85,17 @@ export default function UsersPage({ isEmbedded = false }) {
             return;
         }
 
+        const requiresTipoResolucion = userRoles.includes('RESOLUTOR') || userRoles.includes('VEEDOR');
+        if (userRoles.includes('VEEDOR') && (!userFormData.tipoResolucionIds || userFormData.tipoResolucionIds.length === 0)) {
+            alert('Debe seleccionar al menos un tipo de resolución para el rol Veedor.');
+            return;
+        }
+
         try {
-            // Asegurarse de que tipoResolucionIds solo se envíe si el rol contiene RESOLUTOR
+            // Enviar tipoResolucionIds cuando el usuario posee rol RESOLUTOR o VEEDOR
             const payload = {
                 ...userFormData,
-                tipoResolucionIds: userRoles.includes('RESOLUTOR') ? userFormData.tipoResolucionIds : []
+                tipoResolucionIds: requiresTipoResolucion ? userFormData.tipoResolucionIds : []
             };
             if (editingUser) {
                 await api.put(`/api/users/${editingUser.id}`, payload);
@@ -207,8 +214,15 @@ export default function UsersPage({ isEmbedded = false }) {
                                             <span className="text-sm text-gray-400">{user.email}</span>
                                         </td>
                                         <td className="p-4">
-                                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${user.role && user.role.includes('ADMINISTRADOR') ? 'bg-purple-900/30 text-purple-400 border-purple-700' : 'bg-gray-700 text-gray-300 border-gray-600'}`}>
+                                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                                                user.role && user.role.includes('ADMINISTRADOR')
+                                                    ? 'bg-purple-900/30 text-purple-400 border-purple-700'
+                                                    : user.role && user.role.includes('VEEDOR')
+                                                        ? 'bg-sky-900/30 text-sky-300 border-sky-700'
+                                                        : 'bg-gray-700 text-gray-300 border-gray-600'
+                                            }`}>
                                                 {user.role && user.role.includes('ADMINISTRADOR') && <Shield className="h-3 w-3" />}
+                                                {user.role && user.role.includes('VEEDOR') && !user.role.includes('ADMINISTRADOR') && <Eye className="h-3 w-3" />}
                                                 {user.role}
                                             </span>
                                         </td>
@@ -284,6 +298,7 @@ export default function UsersPage({ isEmbedded = false }) {
                                         { val: 'DISTRIBUIDOR', lbl: 'Distribuidor' },
                                         { val: 'RESPONSABLE', lbl: 'Responsable' },
                                         { val: 'RESOLUTOR', lbl: 'Resolutor' },
+                                        { val: 'VEEDOR', lbl: 'Veedor (Solo lectura)' },
                                         { val: 'ADMINISTRADOR', lbl: 'Administrador' },
                                         { val: 'AUDITOR', lbl: 'Auditor' }
                                     ].map(r => {
@@ -376,9 +391,14 @@ export default function UsersPage({ isEmbedded = false }) {
                                 );
                             })()}
 
-                            {(userFormData.role && userFormData.role.split(',').map(x => x.trim()).includes('RESOLUTOR')) && (
-                                <div className="animate-in fade-in slide-in-from-top-2 space-y-2">
-                                    <label className="block text-xs font-bold text-indigo-400 uppercase mb-1">Tipos de Resolución Asignados</label>
+                            {(userFormData.role && userFormData.role.split(',').map(x => x.trim()).some(r => r === 'RESOLUTOR' || r === 'VEEDOR')) && (
+                                <div className="animate-in fade-in slide-in-from-top-2 space-y-2" data-testid="tipos-resolucion-selector">
+                                    <label className="block text-xs font-bold text-indigo-400 uppercase mb-1">
+                                        Tipos de Resolución Asignados{' '}
+                                        <span className="text-[10px] font-normal normal-case text-gray-400">
+                                            (Áreas habilitadas para Resolutor / Veedor)
+                                        </span>
+                                    </label>
                                     <div className="grid grid-cols-2 gap-2 bg-gray-900 p-3 rounded-xl border border-gray-600">
                                         {resolutionTypes.map(type => {
                                             const isChecked = userFormData.tipoResolucionIds?.includes(type.id);
@@ -386,6 +406,7 @@ export default function UsersPage({ isEmbedded = false }) {
                                                 <label key={type.id} className="flex items-center gap-2 cursor-pointer">
                                                     <input
                                                         type="checkbox"
+                                                        data-testid={`tipo-resolucion-checkbox-${type.tipo.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
                                                         checked={isChecked}
                                                         onChange={(e) => {
                                                             const checked = e.target.checked;

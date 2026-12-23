@@ -125,6 +125,7 @@ export default function ProjectDetailsPage() {
     const [loading, setLoading] = useState(true);
     const [initialLoading, setInitialLoading] = useState(true);
     const [error, setError] = useState(null);
+    const fetchSeqRef = useRef(0);
 
     // Estados de modales
     const [isABMOpen, setIsABMOpen] = useState(false);
@@ -173,6 +174,7 @@ export default function ProjectDetailsPage() {
     });
     const [responsablesList, setResponsablesList] = useState([]);
     const [locationsList, setLocationsList] = useState([]);
+    const [tiposResolucionList, setTiposResolucionList] = useState([]);
     const [sheetFormatError, setSheetFormatError] = useState(null);
     const [stats, setStats] = useState({
         pendiente: 0,
@@ -185,6 +187,8 @@ export default function ProjectDetailsPage() {
     });
 
     const SPREADSHEET_ID = config?.spreadsheetId || "1jPw9ni4BW_bRfw_M9ajA7jO5RGX5IFq8w43T3WOXz6g";
+    const isVeedor = user?.role === 'VEEDOR';
+    const isReadOnlyRole = user?.role === 'AUDITOR' || isVeedor;
     const activeTipoUpper = activeTipoResolucion ? activeTipoResolucion.trim().toUpperCase() : null;
     const isResolutorSubsidio = user?.role === 'RESOLUTOR' && (
         activeTipoUpper
@@ -377,7 +381,29 @@ export default function ProjectDetailsPage() {
     useEffect(() => {
         fetchResponsables();
         fetchLocations();
+        fetchTiposResolucion();
     }, []);
+
+    // Aplicar filtro de estado inicial si viene por URL (?status=...)
+    useEffect(() => {
+        const urlStatus = searchParams.get('status');
+        if (urlStatus) {
+            setDraftFilters(prev => ({ ...prev, status: urlStatus }));
+            setFilters(prev => ({ ...prev, status: urlStatus }));
+            setCurrentPage(1);
+        }
+    }, [searchParams]);
+
+    const fetchTiposResolucion = async () => {
+        try {
+            const res = await api.get('/api/tipos-resolucion');
+            if (Array.isArray(res.data)) {
+                setTiposResolucionList(res.data.filter(t => t && t.tipo && t.tipo.trim() !== ''));
+            }
+        } catch (err) {
+            console.error("Error al cargar tipos de resolución:", err);
+        }
+    };
 
     const fetchResponsables = async () => {
         try {
@@ -435,6 +461,7 @@ export default function ProjectDetailsPage() {
     }
 
     const fetchData = async () => {
+        const reqId = ++fetchSeqRef.current;
         setLoading(true);
         try {
             const params = {
@@ -443,6 +470,7 @@ export default function ProjectDetailsPage() {
                 orderIds: appliedOrderIds || null,
                 origin: filters.origin || null,
                 tipoPedido: filters.tipoPedido || null,
+                tipoResolucion: filters.tipoResolucion || null,
                 responsableId: filters.responsableId || null,
                 locationId: filters.locationId || null,
                 page: currentPage - 1, // La API utiliza índice basado en 0
@@ -481,6 +509,7 @@ export default function ProjectDetailsPage() {
                 orderIds: appliedOrderIds || null,
                 origin: filters.origin || null,
                 tipoPedido: filters.tipoPedido || null,
+                tipoResolucion: filters.tipoResolucion || null,
                 responsableId: filters.responsableId || null,
                 locationId: filters.locationId || null,
             };
@@ -492,16 +521,22 @@ export default function ProjectDetailsPage() {
                 api.get(endpointStats, { params: statsParams })
             ]);
 
+            // Descartar respuestas antiguas si el usuario lanzó una búsqueda más reciente
+            if (reqId !== fetchSeqRef.current) return;
+
             setSolicitudes(response.data.content);
             setTotalPages(response.data.totalPages);
             setTotalElements(response.data.totalElements ?? 0);
             setStats(statsResponse.data);
         } catch (err) {
+            if (reqId !== fetchSeqRef.current) return;
             console.error(err);
             setError("Error cargando las solicitudes.");
         } finally {
-            setLoading(false);
-            setInitialLoading(false);
+            if (reqId === fetchSeqRef.current) {
+                setLoading(false);
+                setInitialLoading(false);
+            }
         }
     };
 
@@ -1243,7 +1278,7 @@ export default function ProjectDetailsPage() {
                                 </button>
                             </div>
                         </div>
-                        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
                             <div>
                                 <label className="block text-xs font-bold text-gray-500 mb-2 uppercase">Rango de Fecha</label>
                                 <select
@@ -1332,6 +1367,31 @@ export default function ProjectDetailsPage() {
                                     ]}
                                 />
                             </div>
+                            <div>
+                                <label className="block text-xs font-bold text-gray-500 mb-2 uppercase">Tipo de Resolución</label>
+                                <MultiSelectDropdown
+                                    testId="filter-tipo-resolucion"
+                                    placeholder="Todos los Tipos"
+                                    value={draftFilters.tipoResolucion || ''}
+                                    onChange={(vals) => setDraftFilters(prev => ({ ...prev, tipoResolucion: vals.join(',') }))}
+                                    options={(tiposResolucionList.length > 0 ? tiposResolucionList : [
+                                        { tipo: 'AGENDA' },
+                                        { tipo: 'SUBSIDIO EN DINERO' },
+                                        { tipo: 'SUBSIDIO EN ESPECIE' },
+                                        { tipo: 'DECLARACION DE INTERES' },
+                                        { tipo: 'OTRO' }
+                                    ]).map(t => {
+                                        const upper = (t.tipo || '').trim().toUpperCase();
+                                        let label = t.tipo;
+                                        if (upper === 'AGENDA') label = 'Agenda';
+                                        else if (upper === 'SUBSIDIO EN DINERO' || upper === 'SUBSIDIO') label = 'Subsidio en Dinero';
+                                        else if (upper === 'SUBSIDIO EN ESPECIE') label = 'Subsidio en Especie';
+                                        else if (upper.includes('DECLARACION') || upper.includes('DECLARACIÓN')) label = 'Declaración de Interés';
+                                        else if (upper === 'OTRO' || upper === 'OTRA') label = 'Otro';
+                                        return { value: t.tipo, label };
+                                    })}
+                                />
+                            </div>
                             {isResolutorSubsidio && (
                                 <div>
                                     <label className="block text-xs font-bold text-gray-500 mb-2 uppercase">Tipo de Pedido</label>
@@ -1356,9 +1416,19 @@ export default function ProjectDetailsPage() {
                 <div className="flex flex-col gap-6">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div>
-                            <h1 className="text-4xl font-black tracking-tight text-white mb-2">
-                                {configId ? (config?.sheetName || 'Cargando...') : 'Mis Solicitudes'}
-                            </h1>
+                            <div className="flex flex-wrap items-center gap-3 mb-2">
+                                <h1 className="text-4xl font-black tracking-tight text-white">
+                                    {configId ? (config?.sheetName || 'Cargando...') : (isVeedor ? 'Consulta de Solicitudes' : 'Mis Solicitudes')}
+                                </h1>
+                                {isVeedor && (
+                                    <span
+                                        data-testid="badge-modo-veedor"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-sky-500/15 text-sky-300 border border-sky-500/40"
+                                    >
+                                        <Eye className="h-3.5 w-3.5" /> Solo lectura · {(user?.tiposResolucion || []).map(t => t.tipo).join(', ')}
+                                    </span>
+                                )}
+                            </div>
                             <div className="text-gray-500 flex flex-wrap items-center gap-3 font-medium text-sm">
                                 <span className="flex items-center gap-2">
                                     <Database className="h-4 w-4" />
@@ -1639,7 +1709,7 @@ export default function ProjectDetailsPage() {
                             <thead>
                                 {isResolutorSubsidio ? (
                                     <tr className="bg-gray-900/80 text-[10px] font-black text-gray-400 uppercase tracking-widest whitespace-nowrap">
-                                        {user?.role !== 'AUDITOR' && (
+                                        {!isReadOnlyRole && (
                                             <th className="p-3 w-10 text-center">
                                                 <input 
                                                     type="checkbox" 
@@ -1709,7 +1779,7 @@ export default function ProjectDetailsPage() {
                                     </tr>
                                 ) : (
                                     <tr className="bg-gray-900/80 text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                                        {user?.role !== 'AUDITOR' && (
+                                        {!isReadOnlyRole && (
                                             <th className="p-3 w-10 text-center">
                                                 <input 
                                                     type="checkbox" 
@@ -1885,7 +1955,7 @@ export default function ProjectDetailsPage() {
 
                                         return (
                                             <tr key={s.id} className={`group transition-all text-xs border-b border-gray-800 whitespace-nowrap ${selectedRows.includes(s.id) ? 'bg-indigo-900/20' : 'hover:bg-gray-700/20'}`}>
-                                                {user?.role !== 'AUDITOR' && (
+                                                {!isReadOnlyRole && (
                                                     <td className="p-3 text-center">
                                                         <input 
                                                             type="checkbox" 
@@ -1963,13 +2033,17 @@ export default function ProjectDetailsPage() {
                                                             </button>
                                                         )}
                                                         {/* Botón Tomar Solicitud */}
-                                                        {canUserTakeSolicitud(user, s) && (
+                                                        {!isReadOnlyRole && canUserTakeSolicitud(user, s) && (
                                                             <button onClick={() => handleTomarSolicitud(s.id)} title="Tomar Solicitud (Asignármela)" className="p-1.5 hover:bg-emerald-600 bg-emerald-900/40 rounded text-emerald-400 hover:text-white transition-colors">
                                                                 <UserCheck className="h-4 w-4" />
                                                             </button>
                                                         )}
-                                                        <button onClick={() => handleOpenABM(s)} title="Ver / Editar Detalles" className="p-1.5 hover:bg-indigo-600 bg-gray-800 rounded text-indigo-400 hover:text-white transition-colors">
-                                                            <Edit3 className="h-4 w-4" />
+                                                        <button
+                                                            onClick={() => handleOpenABM(s)}
+                                                            title={isReadOnlyRole ? "Ver Detalles (Solo lectura)" : "Ver / Editar Detalles"}
+                                                            className="p-1.5 hover:bg-indigo-600 bg-gray-800 rounded text-indigo-400 hover:text-white transition-colors"
+                                                        >
+                                                            {isReadOnlyRole ? <Eye className="h-4 w-4" /> : <Edit3 className="h-4 w-4" />}
                                                         </button>
                                                         {user?.role === 'ADMINISTRADOR' && (
                                                             <button onClick={() => handleDelete(s.id)} title="Eliminar" className="p-1.5 hover:bg-red-600 rounded text-gray-400 hover:text-white transition-colors">
@@ -1983,7 +2057,7 @@ export default function ProjectDetailsPage() {
                                     } else {
                                         return (
                                             <tr key={s.id} className={`group transition-all text-xs border-b border-gray-800 ${selectedRows.includes(s.id) ? 'bg-indigo-900/20' : 'hover:bg-gray-700/20'}`}>
-                                                {user?.role !== 'AUDITOR' && (
+                                                {!isReadOnlyRole && (
                                                     <td className="p-3 text-center">
                                                         <input 
                                                             type="checkbox" 
@@ -2063,13 +2137,17 @@ export default function ProjectDetailsPage() {
                                                             </button>
                                                         )}
                                                         {/* Botón Tomar Solicitud */}
-                                                        {canUserTakeSolicitud(user, s) && (
+                                                        {!isReadOnlyRole && canUserTakeSolicitud(user, s) && (
                                                             <button onClick={() => handleTomarSolicitud(s.id)} title="Tomar Solicitud (Asignármela)" className="p-1.5 hover:bg-emerald-600 bg-emerald-900/40 rounded text-emerald-400 hover:text-white transition-colors">
                                                                 <UserCheck className="h-4 w-4" />
                                                             </button>
                                                         )}
-                                                        <button onClick={() => handleOpenABM(s)} title="Ver / Editar Detalles" className="p-1.5 hover:bg-indigo-600 bg-gray-800 rounded text-indigo-400 hover:text-white transition-colors">
-                                                            <Edit3 className="h-4 w-4" />
+                                                        <button
+                                                            onClick={() => handleOpenABM(s)}
+                                                            title={isReadOnlyRole ? "Ver Detalles (Solo lectura)" : "Ver / Editar Detalles"}
+                                                            className="p-1.5 hover:bg-indigo-600 bg-gray-800 rounded text-indigo-400 hover:text-white transition-colors"
+                                                        >
+                                                            {isReadOnlyRole ? <Eye className="h-4 w-4" /> : <Edit3 className="h-4 w-4" />}
                                                         </button>
                                                         {user?.role === 'ADMINISTRADOR' && (
                                                             <button onClick={() => handleDelete(s.id)} title="Eliminar" className="p-1.5 hover:bg-red-600 rounded text-gray-400 hover:text-white transition-colors">

@@ -49,9 +49,13 @@ export default function Navbar() {
                                                 : (user.tiposResolucion && user.tiposResolucion.length > 0
                                                     ? user.tiposResolucion.map(t => t.tipo.toUpperCase()).join(', ')
                                                     : 'SIN ESPECIFICIDAD')}`
-                                            : user.role === 'AUDITOR'
-                                                ? 'AUDITORÍA Y SEGUIMIENTO'
-                                                : user.role}
+                                            : user.role === 'VEEDOR'
+                                                ? `VEEDOR (SOLO LECTURA) - ${user.tiposResolucion && user.tiposResolucion.length > 0
+                                                    ? user.tiposResolucion.map(t => t.tipo.toUpperCase()).join(', ')
+                                                    : 'SIN ÁREA'}`
+                                                : user.role === 'AUDITOR'
+                                                    ? 'AUDITORÍA Y SEGUIMIENTO'
+                                                    : user.role}
                                 </span>
                             </div>
                         )}

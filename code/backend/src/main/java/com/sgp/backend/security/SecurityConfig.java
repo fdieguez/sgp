@@ -58,19 +58,27 @@ public class SecurityConfig {
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/planilla-salida/**"))
                                                 .hasAnyRole("ADMINISTRADOR", "RESOLUTOR");
 
-                                        // Endpoints de visualización y descarga de documentos adjuntos (incluye rol LECTOR)
+                                        // Endpoints de visualización y descarga de documentos adjuntos (incluye roles LECTOR y VEEDOR)
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/adjuntos/*/view", "GET"))
-                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "LECTOR", "OPERADOR", "AUDITOR");
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "LECTOR", "OPERADOR", "AUDITOR", "VEEDOR");
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/adjuntos/*/download", "GET"))
-                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "LECTOR", "OPERADOR", "AUDITOR");
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "LECTOR", "OPERADOR", "AUDITOR", "VEEDOR");
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/*/adjuntos", "GET"))
-                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "LECTOR", "OPERADOR", "AUDITOR");
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "LECTOR", "OPERADOR", "AUDITOR", "VEEDOR");
 
                                         // Creación de evento en Google Calendar post-aprobación (solo ADMINISTRADOR y RESOLUTOR)
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/*/calendar-event", "POST"))
                                                 .hasAnyRole("ADMINISTRADOR", "RESOLUTOR");
 
-                                        // Restricción de solicitudes, proyectos y notificaciones: excluye explícitamente al rol LECTOR
+                                        // Consultas de solo lectura habilitadas también para el rol VEEDOR (bloquea toda mutación POST/PUT/DELETE/PATCH)
+                                        auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/**", "GET"))
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "OPERADOR", "AUDITOR", "VEEDOR");
+                                        auth.requestMatchers(new AntPathRequestMatcher("/api/projects/**", "GET"))
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "OPERADOR", "AUDITOR", "VEEDOR");
+                                        auth.requestMatchers(new AntPathRequestMatcher("/api/notifications/**", "GET"))
+                                                .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "OPERADOR", "AUDITOR", "VEEDOR");
+
+                                        // Restricción de mutaciones sobre solicitudes, proyectos y notificaciones: excluye explícitamente a LECTOR y VEEDOR
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/solicitudes/**"))
                                                 .hasAnyRole("ADMINISTRADOR", "RESOLUTOR", "RESPONSABLE", "DISTRIBUIDOR", "OPERADOR", "AUDITOR");
                                         auth.requestMatchers(new AntPathRequestMatcher("/api/projects/**"))

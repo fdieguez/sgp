@@ -55,11 +55,12 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
     const isResponsable = user?.role === 'RESPONSABLE' || user?.role === 'RESOLUTOR';
     const userZones = parseZones(user?.responsable?.zone || user?.zone);
     const hasMultipleUserZones = isResponsable && userZones.length > 1;
-    const isReadOnly = user?.role === 'AUDITOR';
+    const isReadOnly = user?.role === 'AUDITOR' || user?.role === 'VEEDOR';
     const canSuggestResolutor = user?.role === 'RESPONSABLE';
     const isResolutor = user?.role === 'RESOLUTOR';
     // Determinar si el usuario actual es un Resolutor con la competencia 'SUBSIDIO'
     const isResolutorSubsidio = user?.role === 'RESOLUTOR' && user?.tiposResolucion?.some(t => (t?.tipo?.toUpperCase() || '').includes('SUBSIDIO'));
+    const isResolutorSubsidioDinero = user?.role === 'RESOLUTOR' && user?.tiposResolucion?.some(t => (t?.tipo?.toUpperCase() || '').includes('SUBSIDIO') && (t?.tipo?.toUpperCase() || '').includes('DINERO'));
     const [formData, setFormData] = useState({
         type: 'PEDIDO',
         description: '',
@@ -101,8 +102,10 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
     const isAssignedResponsable = Boolean(
         formData.responsableId && user?.id && Number(formData.responsableId) === Number(user.id)
     );
-    // Solo Administradores, Operadores, Distribuidores o el Responsable asignado pueden cambiar el estado
-    const canEditStatus = isNewSolicitud || isOperadorOrAdmin || isDistribuidor || isAssignedResponsable;
+    // Solo Administradores, Operadores, Distribuidores o el Responsable asignado pueden cambiar libremente el estado;
+    // un Resolutor de Subsidios también puede pasarlo a 'consideracion' para exportarlo a la planilla externa.
+    const canEditStatus = !isReadOnly && (isNewSolicitud || isOperadorOrAdmin || isDistribuidor || isAssignedResponsable || isResolutorSubsidio);
+    const canEditAllStatuses = !isReadOnly && (isNewSolicitud || isOperadorOrAdmin || isDistribuidor || isAssignedResponsable);
 
     const isCreator = Boolean(
         formData.createdBy && (
@@ -204,9 +207,38 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
     const isPendingResolutor = isResolutor && Boolean(activeResolutorAssignment && !activeResolutorAssignment.approved && !activeResolutorAssignment.rejected);
     const isApproveDisabled = loading || (activeResolutorAssignment?.tipoResolucion === 'AGENDA' && !asistencia);
 
-    // Permiso para crear evento de Google Calendar post-aprobación en solicitudes de AGENDA sin evento previo
     const isResolutorAgenda = isResolutor && userTiposResolucion.some(t => t.includes('AGENDA'));
     const isAdminRole = user?.role === 'ADMINISTRADOR' || user?.role === 'ADMIN';
+
+    // Permiso para pasar directamente la solicitud a estado 'Consideración' (y exportar a planilla) desde el modal
+    const hasPendingSubsidioDinero = (formData.assignments || []).some(a => {
+        const t = (a.tipoResolucion || '').trim().toUpperCase();
+        return (t === 'SUBSIDIO EN DINERO' || t === 'SUBSIDIO') && !a.approved && !a.rejected;
+    });
+    const canDirectConsideracionModal = !isReadOnly
+        && Boolean(formData.id)
+        && (isResolutorSubsidioDinero || isAdminRole)
+        && hasPendingSubsidioDinero
+        && (formData.status || '').trim().toLowerCase() !== 'consideracion';
+
+    const handlePonerEnConsideracionModal = async () => {
+        if (!formData.id) return;
+        if (!window.confirm(`¿Deseás poner la solicitud #${formData.id} en estado "Consideración" y exportarla a la planilla externa?`)) return;
+        setLoading(true);
+        try {
+            await api.post(`/api/solicitudes/${formData.id}/consideracion`);
+            toast.success(`Solicitud #${formData.id} puesta en Consideración correctamente.`);
+            onSuccess();
+            onClose();
+        } catch (err) {
+            console.error("Error al poner en consideración desde el modal:", err);
+            toast.error(err.response?.data?.message || err.response?.data?.error || "Error al poner la solicitud en consideración.");
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // Permiso para crear evento de Google Calendar post-aprobación en solicitudes de AGENDA sin evento previo
     const approvedAgendaAssignment = formData.assignments?.find(
         a => (a.tipoResolucion || '').trim().toUpperCase() === 'AGENDA' && a.approved
     );
@@ -1858,18 +1890,19 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                             Estado {!canEditStatus && <span className="text-xs text-gray-500 font-normal">(Solo lectura)</span>}
                                         </label>
                                         <select
+                                            data-testid="solicitud-status-select"
                                             disabled={!canEditStatus || isReadOnly}
                                             className="w-full bg-gray-900 border border-gray-600 rounded-lg px-3 py-2 text-white focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                                             value={formData.status}
                                             onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                                         >
-                                            <option value="pendiente" disabled={Boolean(formData.responsableId)}>
+                                            <option value="pendiente" disabled={Boolean(formData.responsableId) || !canEditAllStatuses}>
                                                 Pendiente {formData.responsableId ? '(Desasignar responsable para volver a pendiente)' : ''}
                                             </option>
-                                            <option value="en proceso">Asignadas</option>
-                                            <option value="en resolucion">En Resolución</option>
-                                            <option value="completadas">Resueltas</option>
-                                            <option value="rechazada">Rechazado</option>
+                                            <option value="en proceso" disabled={!canEditAllStatuses}>Asignadas</option>
+                                            <option value="en resolucion" disabled={!canEditAllStatuses}>En Resolución</option>
+                                            <option value="completadas" disabled={!canEditAllStatuses}>Resueltas</option>
+                                            <option value="rechazada" disabled={!canEditAllStatuses}>Rechazado</option>
                                             {/* Renderizar la opción 'Consideración' solo para usuarios autorizados (Administrador, Responsable o Resolutor de Subsidio) o si el estado actual ya es 'consideracion' */}
                                             {canPonerConsideracion && (
                                                 <option value="consideracion">Consideración</option>
@@ -2095,9 +2128,12 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                             <h3 className="text-sm font-semibold text-indigo-300 flex items-center gap-2">
                                 <Users className="h-4 w-4" /> Asignaciones Múltiples (Resolutores)
                             </h3>
-                            {!isResolutor && (
+                            {!isResolutor && !isReadOnly && (
+                                (formData.status || '').trim().toLowerCase() !== 'completadas' || isAssignedResponsable || isAdminRole
+                            ) && (
                                 <button
                                     type="button"
+                                    data-testid="btn-agregar-asignacion"
                                     onClick={() => {
                                         setFormData({
                                             ...formData,
@@ -2120,7 +2156,7 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                         <div className="flex items-center gap-2">
                                             <select
                                                 className="flex-1 bg-gray-800 border border-gray-600 rounded px-2 py-1 text-sm text-white disabled:opacity-70"
-                                                disabled={isResolutor}
+                                                disabled={isResolutor || isReadOnly}
                                                 value={assignment.tipoResolucion}
                                                 onChange={(e) => {
                                                     const type = e.target.value;
@@ -2253,8 +2289,8 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                                     const isPoolResolutorOfType = Boolean(
                                                         !assignment.resolutorEmail && userTiposResolucion.includes((assignment.tipoResolucion || '').trim().toUpperCase())
                                                     );
-                                                    // Punto 8: El responsable asignado, el creador, el resolutor asignado (o del pool de ese tipo) u operador/admin pueden editar los datos
-                                                    const canEditThis = isNewSolicitud || (isSubsidioAssoc ? (isCreator || isAssignedResponsable || isAssignedResolutor || isPoolResolutorOfType || isOperadorOrAdmin) : (!isResolutor || isAssignedResolutor || isPoolResolutorOfType || isOperadorOrAdmin || isCreator));
+                                                    // Punto 8: El responsable asignado, el creador, el resolutor asignado (o del pool de ese tipo) u operador/admin pueden editar los datos (nunca en modo solo lectura)
+                                                    const canEditThis = !isReadOnly && (isNewSolicitud || (isSubsidioAssoc ? (isCreator || isAssignedResponsable || isAssignedResolutor || isPoolResolutorOfType || isOperadorOrAdmin) : (!isResolutor || isAssignedResolutor || isPoolResolutorOfType || isOperadorOrAdmin || isCreator)));
                                                     if (config && config.atributosConfig && config.atributosConfig.length > 0) {
                                                         const sortedCampos = [...config.atributosConfig].sort((a,b) => a.orden - b.orden);
                                                         const currentData = typeof assignment.detalle === 'object' && assignment.detalle !== null ? { ...assignment.detalle } : {};
@@ -2304,7 +2340,7 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                                                     ];
                                                                     const camposInstitucionalEspecie = [
                                                                         'Fecha del evento', 'Descripción de bienes solicitados', 'Descripción del monto y bienes solicitados',
-                                                                        'Monto solicitado', 'Monto real'
+                                                                        'Monto solicitado', 'Monto real', 'Fecha de pago', 'Número de factura'
                                                                     ];
 
                                                                     // En Subsidio en Especie se reemplaza "Monto" por "Monto solicitado" y "Monto real"
@@ -2891,24 +2927,26 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                     
                     {activeTab === 'adjuntos' && (
                         <div className="p-6 space-y-6">
-                            <div 
-                                onDragOver={handleDragOver}
-                                onDragLeave={handleDragLeave}
-                                onDrop={handleDrop}
-                                className={`border-2 border-dashed rounded-2xl p-8 text-center transition-all ${isDragging ? 'border-indigo-500 bg-indigo-500/10' : 'border-gray-600 bg-gray-900/30'}`}
-                            >
-                                <UploadCloud className={`h-12 w-12 mx-auto mb-4 ${isDragging ? 'text-indigo-400' : 'text-gray-500'}`} />
-                                <h3 className="text-lg font-bold text-white mb-2">Subir Documento</h3>
-                                <p className="text-gray-400 text-sm mb-4">Arrastra aquí tu archivo o haz clic para seleccionar</p>
-                                <label className={`bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2 rounded-lg font-bold cursor-pointer transition-colors inline-block ${isUploading ? 'opacity-50 pointer-events-none' : ''}`}>
-                                    {isUploading ? 'Subiendo...' : 'Seleccionar Archivo'}
-                                    <input type="file" className="hidden" disabled={isUploading} onChange={(e) => {
-                                        if (e.target.files && e.target.files[0]) {
-                                            handleFileUpload(e.target.files[0]);
-                                        }
-                                    }} />
-                                </label>
-                            </div>
+                            {!isReadOnly && (
+                                <div 
+                                    onDragOver={handleDragOver}
+                                    onDragLeave={handleDragLeave}
+                                    onDrop={handleDrop}
+                                    className={`border-2 border-dashed rounded-2xl p-8 text-center transition-all ${isDragging ? 'border-indigo-500 bg-indigo-500/10' : 'border-gray-600 bg-gray-900/30'}`}
+                                >
+                                    <UploadCloud className={`h-12 w-12 mx-auto mb-4 ${isDragging ? 'text-indigo-400' : 'text-gray-500'}`} />
+                                    <h3 className="text-lg font-bold text-white mb-2">Subir Documento</h3>
+                                    <p className="text-gray-400 text-sm mb-4">Arrastra aquí tu archivo o haz clic para seleccionar</p>
+                                    <label className={`bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-2 rounded-lg font-bold cursor-pointer transition-colors inline-block ${isUploading ? 'opacity-50 pointer-events-none' : ''}`}>
+                                        {isUploading ? 'Subiendo...' : 'Seleccionar Archivo'}
+                                        <input type="file" className="hidden" disabled={isUploading} onChange={(e) => {
+                                            if (e.target.files && e.target.files[0]) {
+                                                handleFileUpload(e.target.files[0]);
+                                            }
+                                        }} />
+                                    </label>
+                                </div>
+                            )}
 
                             <div className="space-y-4">
                                 <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest flex items-center gap-2">
@@ -2969,9 +3007,11 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                                         <button type="button" onClick={() => handleDownload(adj)} className="p-2 text-gray-400 hover:text-white bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors" title="Descargar">
                                                             <Download className="h-4 w-4" />
                                                         </button>
-                                                        <button type="button" onClick={() => handleDeleteAdjunto(adj.id)} className="p-2 text-red-400 hover:text-white bg-red-900/20 hover:bg-red-600 rounded-lg transition-colors" title="Eliminar">
-                                                            <Trash2 className="h-4 w-4" />
-                                                        </button>
+                                                        {!isReadOnly && (
+                                                            <button type="button" onClick={() => handleDeleteAdjunto(adj.id)} className="p-2 text-red-400 hover:text-white bg-red-900/20 hover:bg-red-600 rounded-lg transition-colors" title="Eliminar">
+                                                                <Trash2 className="h-4 w-4" />
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </div>
                                             ))}
@@ -3024,6 +3064,19 @@ export default function SolicitudModal({ isOpen, onClose, onSuccess, initialData
                                     Rechazar Resolución
                                 </button>
                             </>
+                        )}
+                        {canDirectConsideracionModal && (
+                            <button
+                                type="button"
+                                data-testid="btn-poner-consideracion-modal"
+                                onClick={handlePonerEnConsideracionModal}
+                                disabled={loading}
+                                className="bg-orange-600 hover:bg-orange-500 text-white px-4 py-2 rounded-lg font-bold transition-all shadow-lg flex items-center gap-2 disabled:opacity-50"
+                                title="Pone la solicitud en estado 'Consideración' y la exporta a la planilla externa"
+                            >
+                                <Download className="h-4 w-4" />
+                                Poner en Consideración
+                            </button>
                         )}
                         {canCreatePostApproveCalendarEvent && (
                             <button

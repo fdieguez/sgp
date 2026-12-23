@@ -14,7 +14,8 @@ import {
     Package,
     Calendar,
     Award,
-    Layers
+    Layers,
+    Eye
 } from 'lucide-react';
 import { APP_VERSION_LABEL } from '../config/version';
 
@@ -73,6 +74,13 @@ export default function SelectRolPage() {
             icon: FileCheck,
             color: 'from-emerald-500 to-teal-600',
             glow: 'shadow-emerald-500/20'
+        },
+        'VEEDOR': {
+            title: 'Veedor (Solo lectura)',
+            description: 'Consulta en modo solo lectura de todas las solicitudes de tus áreas asignadas.',
+            icon: Eye,
+            color: 'from-sky-500 to-cyan-600',
+            glow: 'shadow-sky-500/20'
         },
         'AUDITOR': {
             title: 'Control y Seguimiento',
@@ -227,7 +235,7 @@ export default function SelectRolPage() {
                                         <div className="space-y-2 mt-6">
                                             <h3 className="text-xl font-bold text-white group-hover:text-transparent group-hover:bg-clip-text group-hover:bg-gradient-to-r group-hover:from-white group-hover:to-gray-300 flex flex-col">
                                                 <span>{details.title}</span>
-                                                {role.toUpperCase() === 'RESOLUTOR' && (
+                                                {(role.toUpperCase() === 'RESOLUTOR' || role.toUpperCase() === 'VEEDOR') && (
                                                     <span className="text-xs text-indigo-400 font-bold mt-1 tracking-wide">
                                                         ({tiposResolucion.length > 0
                                                             ? tiposResolucion.map(t => {

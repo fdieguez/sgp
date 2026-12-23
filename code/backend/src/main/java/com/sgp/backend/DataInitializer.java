@@ -643,6 +643,9 @@ public class DataInitializer implements CommandLineRunner {
         AtributoResolucion attrMonto = obtenerOCrearAtributo("Monto", "NUMBER", null);
         AtributoResolucion attrMontoSolicitado = obtenerOCrearAtributo("Monto solicitado", "NUMBER", null);
         AtributoResolucion attrMontoReal = obtenerOCrearAtributo("Monto real", "NUMBER", null);
+        // Campos post-aprobación para Subsidio en Especie (completables por operador/admin una vez finalizada)
+        AtributoResolucion attrFechaPago = obtenerOCrearAtributo("Fecha de pago", "DATE", null);
+        AtributoResolucion attrNroFactura = obtenerOCrearAtributo("Número de factura", "TEXT", null);
         AtributoResolucion attrInstitucion = obtenerOCrearAtributo("Nombre de institución", "TEXT", null);
         AtributoResolucion attrDecInteres = obtenerOCrearAtributo("Declaración de interés", "SELECT", "si,no");
         AtributoResolucion attrCBU = obtenerOCrearAtributo("Constancia de CBU", "FILE", null);
@@ -731,7 +734,9 @@ public class DataInitializer implements CommandLineRunner {
             new AtributoConfig(attrMonto, false, 22),
             new AtributoConfig(attrMontoSolicitado, false, 23),
             new AtributoConfig(attrMontoReal, false, 24),
-            new AtributoConfig(attrDatoObs, false, 25)
+            new AtributoConfig(attrFechaPago, false, 25),
+            new AtributoConfig(attrNroFactura, false, 26),
+            new AtributoConfig(attrDatoObs, false, 27)
         );
         // Evitar duplicados: reutilizar SUBSIDIO EN DINERO si ya existe (o SUBSIDIO en instalaciones antiguas)
         String tipoSubsidioDinero = tipoResolucionRepository.findByTipoIgnoreCase("SUBSIDIO EN DINERO").isPresent()

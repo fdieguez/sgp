@@ -58,39 +58,51 @@ public class SolicitudService {
     }
 
     public org.springframework.data.domain.Page<Solicitud> getAllSolicitudes(String status, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido, org.springframework.data.domain.Pageable pageable) {
-        org.springframework.data.jpa.domain.Specification<Solicitud> spec = buildSpecification(status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido);
+        return getAllSolicitudes(status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, null, pageable);
+    }
+
+    public org.springframework.data.domain.Page<Solicitud> getAllSolicitudes(String status, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido, String tipoResolucion, org.springframework.data.domain.Pageable pageable) {
+        org.springframework.data.jpa.domain.Specification<Solicitud> spec = buildSpecification(status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, tipoResolucion);
         return solicitudRepository.findAll(spec, pageable);
     }
 
     public org.springframework.data.domain.Page<Solicitud> getSolicitudesByConfig(Long configId, String status, String search, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, org.springframework.data.domain.Pageable pageable) {
-        return getSolicitudesByConfig(configId, status, search, null, responsableId, locationId, origin, dateFrom, dateTo, null, pageable);
+        return getSolicitudesByConfig(configId, status, search, null, responsableId, locationId, origin, dateFrom, dateTo, null, null, pageable);
     }
 
     public org.springframework.data.domain.Page<Solicitud> getSolicitudesByConfig(Long configId, String status, String search, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido, org.springframework.data.domain.Pageable pageable) {
-        return getSolicitudesByConfig(configId, status, search, null, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, pageable);
+        return getSolicitudesByConfig(configId, status, search, null, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, null, pageable);
     }
 
     public org.springframework.data.domain.Page<Solicitud> getSolicitudesByConfig(Long configId, String status, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido, org.springframework.data.domain.Pageable pageable) {
+        return getSolicitudesByConfig(configId, status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, null, pageable);
+    }
+
+    public org.springframework.data.domain.Page<Solicitud> getSolicitudesByConfig(Long configId, String status, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido, String tipoResolucion, org.springframework.data.domain.Pageable pageable) {
         org.springframework.data.jpa.domain.Specification<Solicitud> baseSpec = org.springframework.data.jpa.domain.Specification
                 .where((root, query, cb) -> cb.equal(root.get("sheetsConfig").get("id"), configId));
-        org.springframework.data.jpa.domain.Specification<Solicitud> spec = baseSpec.and(buildSpecification(status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
+        org.springframework.data.jpa.domain.Specification<Solicitud> spec = baseSpec.and(buildSpecification(status, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, tipoResolucion));
         return solicitudRepository.findAll(spec, pageable);
     }
 
     public java.util.Map<String, Object> getSolicitudStats(Long configId, String search, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo) {
-        return getSolicitudStats(configId, search, null, responsableId, locationId, origin, dateFrom, dateTo, null);
+        return getSolicitudStats(configId, search, null, responsableId, locationId, origin, dateFrom, dateTo, null, null);
     }
 
     public java.util.Map<String, Object> getSolicitudStats(Long configId, String search, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido) {
-        return getSolicitudStats(configId, search, null, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido);
+        return getSolicitudStats(configId, search, null, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, null);
     }
 
     public java.util.Map<String, Object> getSolicitudStats(Long configId, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido) {
+        return getSolicitudStats(configId, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, null);
+    }
+
+    public java.util.Map<String, Object> getSolicitudStats(Long configId, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido, String tipoResolucion) {
         org.springframework.data.jpa.domain.Specification<Solicitud> spec = org.springframework.data.jpa.domain.Specification.where(null);
         if (configId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("sheetsConfig").get("id"), configId));
         }
-        spec = spec.and(buildSpecification(null, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido));
+        spec = spec.and(buildSpecification(null, search, orderIds, responsableId, locationId, origin, dateFrom, dateTo, tipoPedido, tipoResolucion));
         
         List<Solicitud> allMatching = solicitudRepository.findAll(spec);
         
@@ -139,7 +151,7 @@ public class SolicitudService {
         return ids;
     }
 
-    private org.springframework.data.jpa.domain.Specification<Solicitud> buildSpecification(String status, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido) {
+    private org.springframework.data.jpa.domain.Specification<Solicitud> buildSpecification(String status, String search, String orderIds, String responsableId, String locationId, String origin, java.time.LocalDate dateFrom, java.time.LocalDate dateTo, String tipoPedido, String tipoResolucion) {
         org.springframework.data.jpa.domain.Specification<Solicitud> spec = org.springframework.data.jpa.domain.Specification.where(null);
 
         List<String> statusList = splitCsv(status);
@@ -263,6 +275,34 @@ public class SolicitudService {
             });
         }
 
+        // Filtro avanzado por uno o múltiples Tipos de Resolución asignados (ej: AGENDA, SUBSIDIO EN DINERO, SUBSIDIO EN ESPECIE)
+        List<String> tipoResList = splitCsv(tipoResolucion);
+        if (!tipoResList.isEmpty()) {
+            java.util.Set<String> expandedTypes = new java.util.HashSet<>();
+            for (String tr : tipoResList) {
+                String upper = tr.trim().toUpperCase();
+                expandedTypes.add(upper);
+                if ("SUBSIDIO EN DINERO".equals(upper)) {
+                    expandedTypes.add("SUBSIDIO");
+                } else if ("DECLARACION DE INTERES".equals(upper)) {
+                    expandedTypes.add("DECLARACIÓN DE INTERÉS");
+                } else if ("DECLARACIÓN DE INTERÉS".equals(upper)) {
+                    expandedTypes.add("DECLARACION DE INTERES");
+                } else if ("OTRO".equals(upper)) {
+                    expandedTypes.add("OTRA");
+                } else if ("OTRA".equals(upper)) {
+                    expandedTypes.add("OTRO");
+                }
+            }
+            spec = spec.and((root, query, cb) -> {
+                jakarta.persistence.criteria.Subquery<Long> sub = query.subquery(Long.class);
+                jakarta.persistence.criteria.Root<SolicitudResolutorAssignment> aRoot = sub.from(SolicitudResolutorAssignment.class);
+                sub.select(aRoot.get("solicitud").get("id"));
+                sub.where(cb.upper(aRoot.get("tipoResolucion")).in(expandedTypes));
+                return cb.in(root.get("id")).value(sub);
+            });
+        }
+
         // Aplicar filtrado basado en roles
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated()) {
@@ -338,6 +378,28 @@ public class SolicitudService {
                                 );
                                 
                                 orPredicates.add(cb.or(isLegacyResolutor, isAssignedToMe, isInPoolForMyTypes));
+                            }
+                        }
+                        if (userRole.contains("VEEDOR")) {
+                            // Rol de solo lectura por área: visualiza todas las solicitudes de sus tipos de resolución asignados,
+                            // sin importar qué resolutor las haya tomado, aprobado o rechazado.
+                            String activeTipoResolucion = SecurityUtils.getActiveTipoResolucion(user);
+                            List<String> tiposAsignados = activeTipoResolucion != null
+                                    ? java.util.List.of(activeTipoResolucion)
+                                    : user.getTiposResolucion().stream()
+                                            .map(com.sgp.backend.entity.TipoResolucion::getTipo)
+                                            .filter(t -> t != null && !t.trim().isEmpty())
+                                            .map(t -> t.trim().toUpperCase())
+                                            .collect(java.util.stream.Collectors.toList());
+
+                            if (tiposAsignados.isEmpty()) {
+                                orPredicates.add(cb.disjunction());
+                            } else {
+                                java.util.Set<String> tiposExpandidos = new java.util.HashSet<>(tiposAsignados);
+                                if (tiposExpandidos.contains("SUBSIDIO EN DINERO")) tiposExpandidos.add("SUBSIDIO");
+                                if (tiposExpandidos.contains("DECLARACION DE INTERES")) tiposExpandidos.add("DECLARACIÓN DE INTERÉS");
+                                if (tiposExpandidos.contains("OTRO")) tiposExpandidos.add("OTRA");
+                                orPredicates.add(cb.upper(assignments.get("tipoResolucion")).in(tiposExpandidos));
                             }
                         }
                         
@@ -532,7 +594,7 @@ public class SolicitudService {
                 (activeRoleCreator.equalsIgnoreCase("OPERADOR") ||
                  activeRoleCreator.equalsIgnoreCase("ADMINISTRADOR") ||
                  activeRoleCreator.equalsIgnoreCase("ADMIN"));
-        processAssignments(saved, solicitud.getAssignments(), currentUser, isCreator, false, isOperadorOrAdmin);
+        processAssignments(saved, solicitud.getAssignments(), currentUser, isCreator, false, isOperadorOrAdmin, false, false);
 
         // Actualizar estado automático según reglas de negocio (Punto 9)
         updateSolicitudStatus(saved);
@@ -566,10 +628,17 @@ public class SolicitudService {
         }
 
         String activeRoleUpdater = SecurityUtils.getActiveRole(currentUser);
-        boolean isOperadorOrAdmin = activeRoleUpdater != null &&
-                (activeRoleUpdater.equalsIgnoreCase("OPERADOR") ||
-                 activeRoleUpdater.equalsIgnoreCase("ADMINISTRADOR") ||
+        if ("VEEDOR".equalsIgnoreCase(activeRoleUpdater)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "El perfil Veedor es de solo lectura y no puede modificar solicitudes."
+            );
+        }
+        boolean isAdmin = activeRoleUpdater != null &&
+                (activeRoleUpdater.equalsIgnoreCase("ADMINISTRADOR") ||
                  activeRoleUpdater.equalsIgnoreCase("ADMIN"));
+        boolean isOperadorOrAdmin = activeRoleUpdater != null &&
+                (activeRoleUpdater.equalsIgnoreCase("OPERADOR") || isAdmin);
 
         boolean isCreator = currentUser != null && existing.getCreatedBy() != null &&
                 existing.getCreatedBy().getId().equals(currentUser.getId());
@@ -751,7 +820,10 @@ public class SolicitudService {
         Solicitud saved = solicitudRepository.save(existing);
 
         // 7. Sincronizar asignaciones de resolutores (Punto 8)
-        processAssignments(saved, dto.getAssignments(), currentUser, isCreator, isAssignedResponsable, isOperadorOrAdmin);
+        boolean wasCompleted = "completadas".equalsIgnoreCase(oldStatus);
+        boolean addedNewAssignment = processAssignments(
+                saved, dto.getAssignments(), currentUser, isCreator, isAssignedResponsable, isOperadorOrAdmin, isAdmin, wasCompleted
+        );
 
         // 8. Recalcular estado automático (solo si no se cambió de forma manual autorizada en el DTO)
         // Regla inviolable: Si la solicitud tiene responsable asignado, bajo ningún concepto puede quedar en "pendiente".
@@ -767,14 +839,21 @@ public class SolicitudService {
         }
 
         // Si la solicitud ya estaba en "completadas" (Resueltas) y el usuario no pidió cambiar el estado manualmente
-        // (ej: un Operador cargando el Monto real post-aprobación), preservar el estado "completadas".
-        boolean keepCompleted = "completadas".equalsIgnoreCase(oldStatus)
-                && (dto.getStatus() == null || "completadas".equalsIgnoreCase(dto.getStatus().trim()));
+        // (ej: un Operador cargando el Monto real, Fecha de pago o Número de factura post-aprobación),
+        // preservar el estado "completadas" salvo cuando el Responsable titular (o Admin) agrega
+        // efectivamente una nueva asignación de resolución pendiente, en cuyo caso se reabre a "en resolucion".
+        boolean keepCompleted = wasCompleted
+                && (dto.getStatus() == null || "completadas".equalsIgnoreCase(dto.getStatus().trim()))
+                && !addedNewAssignment;
 
         if (!statusChangedManually && !keepCompleted) {
             updateSolicitudStatus(saved);
         }
         solicitudRepository.save(saved);
+
+        if (wasCompleted && addedNewAssignment && "en resolucion".equalsIgnoreCase(saved.getStatus())) {
+            logAssignmentChange(saved, saved.getResponsable(), "REAPERTURA POR NUEVA RESOLUCIÓN");
+        }
 
         // 9. Auditoría de cambio de responsable
         User newResponsable = saved.getResponsable();
@@ -817,8 +896,9 @@ public class SolicitudService {
         asignacionHistorialRepository.save(history);
     }
 
-    private void processAssignments(Solicitud solicitud, List<ResolutorAssignmentDTO> dtos, User currentUser, boolean isCreator, boolean isAssignedResponsable, boolean isOperadorOrAdmin) {
-        if (dtos == null) return;
+    private boolean processAssignments(Solicitud solicitud, List<ResolutorAssignmentDTO> dtos, User currentUser, boolean isCreator, boolean isAssignedResponsable, boolean isOperadorOrAdmin, boolean isAdmin, boolean wasCompleted) {
+        if (dtos == null) return false;
+        boolean addedNewAssignment = false;
         
         List<SolicitudResolutorAssignment> currentAssignments = solicitud.getResolutorAssignments();
         if (currentAssignments == null) {
@@ -899,6 +979,14 @@ public class SolicitudService {
                     }
                 }
             } else {
+                // Si la solicitud ya estaba en estado 'completadas' (Resueltas), únicamente el Responsable titular
+                // de la solicitud o un Administrador Supremo pueden agregar nuevos tipos de resolución y reabrirla.
+                if (wasCompleted && !isAssignedResponsable && !isAdmin) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.FORBIDDEN,
+                            "Solo el Responsable asignado de la solicitud o un Administrador pueden agregar nuevos tipos de resolución a una solicitud ya resuelta."
+                    );
+                }
                 // Solo quien puede crear/proponer subsidio puede agregar nueva asignación de subsidio
                 if (canEditThisAssignment) {
                     SolicitudResolutorAssignment assignment = SolicitudResolutorAssignment.builder()
@@ -908,6 +996,7 @@ public class SolicitudService {
                             .detalle(dto.getDetalle())
                             .build();
                     currentAssignments.add(assignment);
+                    addedNewAssignment = true;
                 }
             }
 
@@ -968,6 +1057,7 @@ public class SolicitudService {
             }
         }
         solicitudRepository.save(solicitud);
+        return addedNewAssignment;
     }
 
     /**
@@ -1039,8 +1129,36 @@ public class SolicitudService {
     }
 
     public Solicitud getSolicitudById(Long id) {
-        return solicitudRepository.findById(id)
+        Solicitud solicitud = solicitudRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Solicitud not found"));
+
+        // Validar alcance del rol VEEDOR: solo puede consultar solicitudes que correspondan a sus tipos de resolución asignados
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getName())) {
+            User currentUser = userRepository.findByEmail(auth.getName()).orElse(null);
+            if (currentUser != null && "VEEDOR".equalsIgnoreCase(SecurityUtils.getActiveRole(currentUser))) {
+                java.util.Set<String> tiposPermitidos = currentUser.getTiposResolucion() == null
+                        ? java.util.Collections.emptySet()
+                        : currentUser.getTiposResolucion().stream()
+                                .map(com.sgp.backend.entity.TipoResolucion::getTipo)
+                                .filter(t -> t != null && !t.trim().isEmpty())
+                                .map(t -> t.trim().toUpperCase())
+                                .collect(java.util.stream.Collectors.toSet());
+                boolean permitida = solicitud.getResolutorAssignments() != null
+                        && solicitud.getResolutorAssignments().stream()
+                                .map(SolicitudResolutorAssignment::getTipoResolucion)
+                                .filter(t -> t != null && !t.trim().isEmpty())
+                                .map(t -> t.trim().toUpperCase())
+                                .anyMatch(tiposPermitidos::contains);
+                if (!permitida) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.FORBIDDEN,
+                            "No posee permisos para visualizar solicitudes fuera de sus áreas asignadas."
+                    );
+                }
+            }
+        }
+        return solicitud;
     }
 
     public void deleteSolicitud(Long id) {
@@ -1591,6 +1709,16 @@ public class SolicitudService {
             long rejectedCount = assignments.stream().filter(a -> Boolean.TRUE.equals(a.getRejected())).count();
             long closedCount = approvedCount + rejectedCount;
             if (closedCount < assignments.size()) {
+                // Si la solicitud ya estaba en 'consideracion' y todavía tiene un Subsidio pendiente de resolución,
+                // preservar 'consideracion' aunque un área hermana (Agenda / Declaración) se apruebe o rechace.
+                boolean hasPendingSubsidio = assignments.stream().anyMatch(a ->
+                        a.getTipoResolucion() != null
+                                && a.getTipoResolucion().toUpperCase().contains("SUBSIDIO")
+                                && !Boolean.TRUE.equals(a.getApproved())
+                                && !Boolean.TRUE.equals(a.getRejected()));
+                if ("consideracion".equalsIgnoreCase(solicitud.getStatus()) && hasPendingSubsidio) {
+                    return;
+                }
                 solicitud.setStatus("en resolucion");
             } else if (rejectedCount == assignments.size()) {
                 solicitud.setStatus("rechazada");
