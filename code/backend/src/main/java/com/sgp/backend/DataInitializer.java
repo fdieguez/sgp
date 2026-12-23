@@ -250,7 +250,7 @@ public class DataInitializer implements CommandLineRunner {
 
             // Sembrar Usuarios de Nómina Oficial y Sistema (29 usuarios)
             User resMartin = createUserIfNotFound("martinnocioni@gmail.com", "Martin_SGP_2026*", "RESPONSABLE,RESOLUTOR", "Martin", "Nocioni", LocalDate.of(1990, 1, 1), "3426144703", null, "31111251");
-            createUserIfNotFound("fy.vildoza@gmail.com", "Florencia$Cnnj#Uw", "RESPONSABLE,DISTRIBUIDOR,RESOLUTOR", "Florencia", "Vildoza", LocalDate.of(1990, 1, 1), "3425008539", "GENERAL", "35448744");
+            createUserIfNotFound("fy.vildoza@gmail.com", "Florencia$Cnnj#Uw", "RESPONSABLE,DISTRIBUIDOR,RESOLUTOR,VEEDOR", "Florencia", "Vildoza", LocalDate.of(1990, 1, 1), "3425008539", "GENERAL", "35448744");
             createUserIfNotFound("adflucha@gmail.com", "Alejandro#2026!Dt", "RESPONSABLE", "Alejandro", "Fluchá", LocalDate.of(1990, 1, 1), "3424766314", null, "37451391");
             createUserIfNotFound("carinacdevard@gmail.com", "Carina!2026!Qg", "RESPONSABLE", "Carina", "Devard", LocalDate.of(1990, 1, 1), "3425346032", null, "22861416");
             createUserIfNotFound("diegopiedrabuena74@gmail.com", "Diego#2026&Mn", "RESPONSABLE", "Diego", "Piedrabuena", LocalDate.of(1990, 1, 1), "3424460555", null, "23738440");
@@ -281,7 +281,7 @@ public class DataInitializer implements CommandLineRunner {
             createUserIfNotFound("egestticarlos@gmail.com", "Carlos&XjzM#Eg", "RESPONSABLE", "Carlos", "Egestti", LocalDate.of(1990, 1, 1), "3420000000", "PRIMER CORDON", "21411650");
             createUserIfNotFound("ledesmamartin089@gmail.com", "Martin!p3hK$Ld", "RESPONSABLE", "Martín", "Ledesma", LocalDate.of(1990, 1, 1), "3420000000", "COSTA", "30432225");
             createUserIfNotFound("mariana_altuna@hotmail.com", "Mariana_Resp_SGP_2026!", "RESPONSABLE", "Mariana", "Altuna", LocalDate.of(1990, 1, 1), "3420000000", "SANTO TOME", "28948636");
-            createUserIfNotFound("oesquerivan@gmail.com", "Ivan_Resp_SGP_2026!", "RESPONSABLE", "Ivan", "Oesquer", LocalDate.of(1990, 1, 1), "3420000000", "SUR, EDUCACION", "32097341");
+            createUserIfNotFound("oesquerivan@gmail.com", "Ivan_Resp_SGP_2026!", "RESPONSABLE,VEEDOR", "Ivan", "Oesquer", LocalDate.of(1990, 1, 1), "3425009139", "SUR, EDUCACION", "32097341");
             createUserIfNotFound("scalenghebianca@gmail.com", "Bianca_Resp_SGP_2026!", "RESPONSABLE", "Bianca", "Scalenghe", LocalDate.of(1990, 1, 1), "3420000000", "NORESTE", "37797942");
             createUserIfNotFound("paco_gari@hotmail.com", "Paco_Aud_SGP_2026!", "AUDITOR", "Paco", "Garibaldi", LocalDate.of(1990, 1, 1), "3420000000", null, "30165812");
             createUserIfNotFound("soledadrodriguezorsi@gmail.com", "Soledad_Resp_SGP_2026!", "RESPONSABLE", "Soledad María", "Rodriguez Orsi", LocalDate.of(1990, 1, 1), "3420000000", "GENERAL", "32660158");

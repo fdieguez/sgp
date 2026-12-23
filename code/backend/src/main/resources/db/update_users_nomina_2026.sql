@@ -19,9 +19,9 @@ INSERT INTO users (email, password, role, first_name, last_name, birth_date, pho
 VALUES ('martinnocioni@gmail.com', '$2a$10$wS2Wb1F.s3c3qH7l3.Zkfe78Uj.YwW6b3t87i7kP1nK3Qy3Bq.w8y', 'RESPONSABLE,RESOLUTOR', 'Martin', 'Nocioni', '1990-01-01', '3426144703', NULL, '31111251', 1)
 ON DUPLICATE KEY UPDATE role = VALUES(role), first_name = VALUES(first_name), last_name = VALUES(last_name), phone = VALUES(phone), zone = VALUES(zone), dni = VALUES(dni), activo = 1;
 
--- 2. Florencia Vildoza (RESPONSABLE,DISTRIBUIDOR,RESOLUTOR - General)
+-- 2. Florencia Vildoza (RESPONSABLE,DISTRIBUIDOR,RESOLUTOR,VEEDOR - General)
 INSERT INTO users (email, password, role, first_name, last_name, birth_date, phone, zone, dni, activo)
-VALUES ('fy.vildoza@gmail.com', '$2a$10$WLL.aL39XRUi36mTpfPbyua9JdslyWHKTE27CZK1armTm8uM23jUe', 'RESPONSABLE,DISTRIBUIDOR,RESOLUTOR', 'Florencia', 'Vildoza', '1990-01-01', '3425008539', 'GENERAL', '35448744', 1)
+VALUES ('fy.vildoza@gmail.com', '$2a$10$WLL.aL39XRUi36mTpfPbyua9JdslyWHKTE27CZK1armTm8uM23jUe', 'RESPONSABLE,DISTRIBUIDOR,RESOLUTOR,VEEDOR', 'Florencia', 'Vildoza', '1990-01-01', '3425008539', 'GENERAL', '35448744', 1)
 ON DUPLICATE KEY UPDATE role = VALUES(role), first_name = VALUES(first_name), last_name = VALUES(last_name), phone = VALUES(phone), zone = VALUES(zone), dni = VALUES(dni), activo = 1;
 
 -- 3. Alejandro Fluchá (RESPONSABLE)
@@ -174,9 +174,9 @@ INSERT INTO users (email, password, role, first_name, last_name, birth_date, pho
 VALUES ('mariana_altuna@hotmail.com', '$2a$10$4l3EuG2vBQkNev7GVlbzzuTEep1YVvuW6nI.wd2nK2.LoIdCaH9Si', 'RESPONSABLE', 'Mariana', 'Altuna', '1990-01-01', '3420000000', 'SANTO TOME', '28948636', 1)
 ON DUPLICATE KEY UPDATE role = VALUES(role), first_name = VALUES(first_name), last_name = VALUES(last_name), phone = VALUES(phone), zone = VALUES(zone), dni = VALUES(dni), activo = 1;
 
--- 33. Ivan Oesquer (RESPONSABLE - Sur / Educación)
+-- 33. Ivan Oesquer (RESPONSABLE,VEEDOR - Sur / Educación)
 INSERT INTO users (email, password, role, first_name, last_name, birth_date, phone, zone, dni, activo)
-VALUES ('oesquerivan@gmail.com', '$2a$10$k/9Wghj5RE3JyB5r2FrXEOpK3pBljsfGc3pQnZzxd6nD3GO6/PYQO', 'RESPONSABLE', 'Ivan', 'Oesquer', '1990-01-01', '3420000000', 'SUR, EDUCACION', '32097341', 1)
+VALUES ('oesquerivan@gmail.com', '$2a$10$k/9Wghj5RE3JyB5r2FrXEOpK3pBljsfGc3pQnZzxd6nD3GO6/PYQO', 'RESPONSABLE,VEEDOR', 'Ivan', 'Oesquer', '1990-01-01', '3425009139', 'SUR, EDUCACION', '32097341', 1)
 ON DUPLICATE KEY UPDATE role = VALUES(role), first_name = VALUES(first_name), last_name = VALUES(last_name), phone = VALUES(phone), zone = VALUES(zone), dni = VALUES(dni), activo = 1;
 
 -- 34. Bianca Scalenghe (RESPONSABLE - Noreste)
